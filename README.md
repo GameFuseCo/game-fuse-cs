@@ -373,6 +373,7 @@ GameFuse Multiplayer runs your game's rooms on GameFuse's servers: players join 
 Docs:
 - Overview: https://docs.gamefuse.co/Multiplayer/overview/
 - Quick start: https://docs.gamefuse.co/Multiplayer/quick%20start/
+- Unity C# client reference: https://docs.gamefuse.co/Multiplayer/unity%20c%23%20client/
 - Room code reference: https://docs.gamefuse.co/Multiplayer/room%20code%20reference/
 - Connection drops and rejoining: https://docs.gamefuse.co/Multiplayer/connection%20drops%20and%20rejoining/
 
