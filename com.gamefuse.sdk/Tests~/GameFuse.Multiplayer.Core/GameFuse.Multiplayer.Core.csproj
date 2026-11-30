@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The multiplayer core from Runtime/Multiplayer, compiled outside Unity with no Unity references.
+    netstandard2.0 and C# 8 match what Unity 2020.3+ accepts, so this build also catches APIs or
+    syntax Unity would reject. The Unity-only layer (Runtime/Multiplayer/Unity) is left out.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>8.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>GameFuseCSharp</RootNamespace>
+    <AssemblyName>GameFuse.Multiplayer.Core</AssemblyName>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Runtime/Multiplayer/*.cs" Link="Multiplayer/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="GameFuse.Multiplayer.Tests" />
+  </ItemGroup>
+</Project>

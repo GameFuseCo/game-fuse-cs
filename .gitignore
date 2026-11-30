@@ -1,0 +1,4 @@
+# .NET build output of the multiplayer tests (com.gamefuse.sdk/Tests~)
+bin/
+obj/
+TestResults/

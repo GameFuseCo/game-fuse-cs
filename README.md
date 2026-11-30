@@ -366,6 +366,169 @@ void LeaderboardEntryCleared(string message, bool hasError)
 ```
 
 
+## Multiplayer
+
+GameFuse Multiplayer runs your game's rooms on GameFuse's servers: players join a queue, open a private room with a 6-character code, or join one by code, and your room code (one JavaScript file you upload) runs the match. The C# client is in `Runtime/Multiplayer` and speaks the same protocol, with the same API shape, as the browser client.
+
+Docs:
+- Overview: https://docs.gamefuse.co/Multiplayer/overview/
+- Quick start: https://docs.gamefuse.co/Multiplayer/quick%20start/
+- Room code reference: https://docs.gamefuse.co/Multiplayer/room%20code%20reference/
+- Connection drops and rejoining: https://docs.gamefuse.co/Multiplayer/connection%20drops%20and%20rejoining/
+
+### Uploading your room code
+
+Room code is uploaded with the `gamefuse` command line tool (Node.js):
+
+```
+npm i -g gamefuse
+gamefuse multiplayer init --game-name pong --game-mode default --game <your game id>
+# edit the room.js it made, put your upload key (from the dashboard) in .env, then:
+gamefuse multiplayer deploy
+```
+
+`gamefuse multiplayer init` makes a `pong-default-gamefuse-multiplayer/` folder with a working example `room.js`; `gamefuse multiplayer deploy` checks and uploads it. Turn multiplayer on for the game on its Multiplayer tab in the dashboard.
+
+### Using it in Unity
+
+Set up GameFuse as usual, then make the multiplayer client with `GameFuseMultiplayerUnity.Create()`. It takes the game id and token from `GameFuse.SetUpGame`, keeps a guest's token in `PlayerPrefs` (so a guest stays the same player between runs), delivers events on the main thread, and plays as the signed-in `GameFuseUser` if there is one.
+
+```csharp
+using System.Collections.Generic;
+using GameFuseCSharp;
+using UnityEngine;
+
+public class Match : MonoBehaviour
+{
+    GameFuseMultiplayer mp;
+    GameFuseRoom room;
+
+    void Start()
+    {
+        GameFuse.SetUpGame("Your Game ID", "Your Game Token", OnGameSetUp);
+    }
+
+    async void OnGameSetUp(string message, bool hasError)
+    {
+        if (hasError) { Debug.LogError(message); return; }
+
+        mp = GameFuseMultiplayerUnity.Create();      // uses the signed-in GameFuseUser, if any
+        if (!mp.IsSignedIn) await mp.SignInAsGuest(); // otherwise plays as a guest
+
+        try
+        {
+            room = await mp.Resume()                  // back into a room after a restart, if there was one
+                ?? await mp.JoinQueue("1v1", new Dictionary<string, object> { { "clientVersion", "1" } });
+        }
+        catch (GameFuseMultiplayerException e)
+        {
+            // e.Code: "no_match", "rejected", "cancelled", "busy", or null (e.Message says what happened)
+            Debug.LogError(e.Message);
+            return;
+        }
+
+        Debug.Log("In room " + room.Code + " as " + room.Me.Name + " in seat " + room.Me.Seat);
+
+        room.OnMessage((type, data) =>
+        {
+            // data is null, bool, long, double, string, List<object> or Dictionary<string, object>
+            if (type == "state")
+            {
+                var state = (Dictionary<string, object>)data;
+                var x = System.Convert.ToDouble(state["x"]);
+            }
+        });
+        room.OnPlayers(players => Debug.Log(players.Count + " players"));
+        room.OnReconnecting(() => Debug.Log("Connection lost, getting back in..."));
+        room.OnReconnected(() => Debug.Log("Back in"));
+        room.OnClosed((reason, detail) => Debug.Log("Room closed: " + reason + " " + detail));
+    }
+
+    void Update()
+    {
+        if (room != null && !room.IsClosed && Input.GetKeyDown(KeyCode.Space))
+            room.Send("move", new Dictionary<string, object> { { "x", 1 }, { "jump", true } });
+    }
+
+    void OnDestroy()
+    {
+        if (room != null) room.Leave();
+    }
+}
+```
+
+Private rooms:
+
+```csharp
+var room = await mp.CreateRoom();                     // or mp.CreateRoom("superpong", options) for a game mode
+Debug.Log("Tell your friend the code: " + room.Code);
+var friendsRoom = await mp.JoinRoom("K7M2QX");
+```
+
+The API:
+
+| | |
+|---|---|
+| `await mp.SignInAsGuest()` | plays as a guest (made once, then reused from PlayerPrefs) |
+| `mp.UseToken(token)` / `mp.UseGameFuseUser()` | plays as a signed-in GameFuse user |
+| `await mp.JoinQueue(queue, options)` | waits in a queue room (the queue name is the game mode) |
+| `mp.LeaveQueue()` | stops waiting: the `JoinQueue` throws with `Code == "cancelled"` |
+| `await mp.CreateRoom(gameMode, options)` / `await mp.JoinRoom(code, options)` | private rooms |
+| `await mp.Resume()` | the room the game was in before it restarted, or null |
+| `room.Code`, `room.Me` (`Id`, `Name`, `Seat`), `room.Players` | |
+| `room.Send(type, data)` | to your room code's `message(room, player, type, data)`; at most 4 KB and 60 a second |
+| `room.Leave()` | leaving on purpose (the room code hears `playerLeft(..., 'quit')`) |
+
+Events (each `On...` returns an `Action` that removes the listener):
+
+| Event | Arguments | When |
+|---|---|---|
+| `OnMessage` | `(string type, object data)` | the room code sent something. Messages that arrive before you add a listener are kept and given to it. |
+| `OnPlayers` | `(IReadOnlyList<GameFuseRoomPlayer> players)` | the player list changed (`Id`, `Name`, `Seat`, `Connected`); called at once with the latest list |
+| `OnReconnecting` | `()` | your connection dropped; the client is retrying (after 0.5, 1, 2, 3, 4, 5... seconds, for as long as the room holds your seat) |
+| `OnReconnected` | `()` | you are back in the same seat |
+| `OnClosed` | `(string reason, string detail)` | `"ended"`, `"kicked"` (detail = the reason given), `"lost"` (could not get back in time), `"left"`, `"error"`, `"no_match"` (nobody else came in time) |
+
+Threads: events are queued and run when `mp.DispatchEvents()` is called; the dispatcher that `GameFuseMultiplayerUnity.Create()` adds calls it every `Update`, so your listeners run on Unity's main thread. Outside Unity (a server, a tool, tests), make the client yourself and either call `DispatchEvents()` from your loop or set `DispatchImmediately = true` to get events at once on a background thread:
+
+```csharp
+var mp = new GameFuseMultiplayer(new GameFuseMultiplayerOptions
+{
+    GameId = "12", GameToken = "...",
+    DispatchImmediately = true,          // default false: call mp.DispatchEvents() yourself
+    // AutoReconnect = false,            // get OnClosed("lost") at once when the connection drops
+    // Storage = new MyStorage(),        // IGameFuseMultiplayerStorage; default keeps the guest in memory
+});
+```
+
+The multiplayer core (`Runtime/Multiplayer/*.cs`) is plain C# with no UnityEngine dependency (`ClientWebSocket`, `HttpClient`, its own MessagePack and JSON code); only `Runtime/Multiplayer/Unity/` uses UnityEngine.
+
+**WebGL:** the client uses `System.Net.WebSockets.ClientWebSocket`, which does not work in Unity WebGL builds, so multiplayer from this package is not supported on WebGL for now. A WebGL game can use the browser client (https://docs.gamefuse.co/Multiplayer/overview/) through a `.jslib` plugin instead. Desktop, mobile and the editor are fine.
+
+### Running the multiplayer tests
+
+The tests are in `com.gamefuse.sdk/Tests~` (Unity ignores folders ending in `~`). They compile the core files directly (no Unity), as `netstandard2.0` with C# 8 so anything Unity would reject fails the build, and run them against a local multiplayer server: the shared test stack in `game-fuse-rails/multiplayer` (a fake GameFuse API plus the real host). You need the .NET 8 SDK, Node.js, and a checkout of `game-fuse-rails` next to this repository with `npm install` done in its `multiplayer` folder (or set `GAMEFUSE_MULTIPLAYER_DIR` to that folder).
+
+```
+cd com.gamefuse.sdk/Tests~
+dotnet test GameFuse.Multiplayer.Tests
+```
+
+The tests start the stack themselves on ports 3192 (API) and 2692 (host); set `GF_TEST_RAILS_PORT` / `GF_TEST_HOST_PORT` to change them.
+
+## AI coding tools (MCP)
+
+GameFuse has an MCP server: connect an AI coding tool (Claude Code, Cursor, Windsurf, VS Code and others) and it can read the docs, change game settings, and upload and run multiplayer room code for you.
+- MCP server: https://docs.gamefuse.co/Multiplayer/mcp%20server/
+- For AI coding agents: https://docs.gamefuse.co/Multiplayer/for%20ai%20coding%20agents/
+
+Make an MCP key in the GameFuse dashboard (Account settings), then with Claude Code:
+
+```
+claude mcp add --transport http gamefuse https://gamefuse.co/mcp --header "Authorization: Bearer gfmcp_..."
+```
+
+
 ## Class Methods
 
 Check each model below for a list of methods and attributes.
