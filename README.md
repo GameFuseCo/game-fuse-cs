@@ -1,10 +1,16 @@
 # Game Fuse C#
 Use Game Fuse C# in your Unity project to easily add authenticaion, user data, leaderboards, in game stores and more all without writing and hosting any servers, or writing any API code. Its never been easier to store your data online! Game Fuse is always free for hobby and small indie projects. With larger usage there are metered usage fees.
 
+## What's new
+
+- **Realtime multiplayer for Unity:** `GameFuseMultiplayer` covers matchmaking queues, private rooms with a 6-character code, messages both ways and reconnecting after a drop. It uses only .NET's built-in `ClientWebSocket` and `HttpClient`, with no extra packages. See [Multiplayer](#multiplayer) below and the [Unity C# client docs](https://docs.gamefuse.co/Multiplayer/unity%20c%23%20client/).
+- **AI coding tools (MCP):** connect Claude Code, Cursor and others to your GameFuse games. See [AI coding tools (MCP)](#ai-coding-tools-mcp).
+- **Docs:** everything is at https://docs.gamefuse.co.
+
 ## Getting Started
 The first step of integrating GameFuse with your project, is to make an account at https://www.gamefuse.co.
 After creating your account, add your first game and note the ID and API Token.
-With this setup, you can now connect via your game client. Download and unzip the code from https://github.com/game-fuse/game-fuse-cs
+With this setup, you can now connect via your game client. Download and unzip the code from https://github.com/GameFuseCo/game-fuse-cs
 then add to your Unity project in the Scripts folder.
 If you would like to see an example of how the code works, check out https://github.com/game-fuse/game-fuse-unity-example
 
