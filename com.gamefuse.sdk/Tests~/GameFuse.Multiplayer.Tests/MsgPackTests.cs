@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using Xunit;
 
-namespace GameFuseCSharp.Tests
+namespace GameFuse.Tests
 {
     public class MsgPackTests
     {

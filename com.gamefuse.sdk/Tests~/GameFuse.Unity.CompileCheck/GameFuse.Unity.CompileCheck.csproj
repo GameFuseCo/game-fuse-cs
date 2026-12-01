@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Compiles the whole Runtime folder outside Unity, against stand-ins of the Unity API
+    (UnityStandIns.cs: same names and signatures as Unity 2022.3, empty bodies) and the real
+    Newtonsoft.Json. It catches wrong names, arguments and types; it does not run anything.
+    netstandard2.1 and C# 9 match what Unity 2022.3 accepts.
+    dotnet build                      -> desktop, mobile and editor code
+    dotnet build -p:WebGL=true        -> the WebGL code path
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>GameFuse.Runtime</AssemblyName>
+    <RootNamespace>GameFuse</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <DefineConstants Condition="'$(WebGL)' == 'true'">$(DefineConstants);UNITY_WEBGL</DefineConstants>
+    <DefineConstants Condition="'$(WebGL)' != 'true'">$(DefineConstants);UNITY_STANDALONE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Runtime/**/*.cs" Link="Runtime/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="UnityStandIns.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+</Project>

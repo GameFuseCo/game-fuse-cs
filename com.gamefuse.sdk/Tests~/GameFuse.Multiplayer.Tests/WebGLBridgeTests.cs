@@ -6,7 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
 
-namespace GameFuseCSharp.Tests
+namespace GameFuse.Tests
 {
     /// <summary>The bridge a Unity WebGL build uses: Runtime/Multiplayer/Unity/GameFuseMultiplayerWebGL.jslib
     /// runs in Node (webgl-bridge-harness.mjs) with GameFuse's browser client, as it would in the page,

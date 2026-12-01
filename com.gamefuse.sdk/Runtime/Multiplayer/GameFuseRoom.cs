@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
     /// <summary>Class <c>GameFuseRoomPlayer</c> is one player in a room: their GameFuse
     /// user id, name, seat (0, 1, 2… in join order) and whether they are connected.</summary>

@@ -6,7 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
     /// <summary>Thrown when signing in, joining or resuming fails. Code is set for the
     /// failures a game may want to handle: "no_match" (nobody else came within the room
@@ -69,7 +69,7 @@ namespace GameFuseCSharp
     /// <summary>Settings for a GameFuseMultiplayer.</summary>
     public class GameFuseMultiplayerOptions
     {
-        /// <summary>The game's id and token from the GameFuse dashboard (the same pair GameFuse.SetUpGame takes).</summary>
+        /// <summary>The game's id and token from the GameFuse dashboard (GameFuseSettings.GameId and GameApiKey).</summary>
         public string GameId;
         public string GameToken;
         /// <summary>Only for pointing at another GameFuse, e.g. http://localhost:3000.</summary>

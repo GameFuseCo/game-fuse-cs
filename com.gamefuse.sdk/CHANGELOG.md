@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to the GameFuse SDK will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [2.0.0] - 2026-12-01
+
+One package now has everything. The async API (this file's 1.0.0) and the package that had realtime
+multiplayer and the error catcher (1.1.0, the old callback API) are joined.
+
+### Added
+- Realtime multiplayer: `GameFuseMultiplayerUnity.Create()`, `GameFuseMultiplayer`, `GameFuseRoom` (desktop, mobile, editor and WebGL)
+- Error reports: `GameFuseErrors.CatchErrors()` and `GameFuseErrors.SendError(...)`
+- `GameFuseSettings.Configure(gameId, gameApiKey)` sets the game ID and API key from code, so a settings asset is optional
+- `GameFuseUser.AuthenticationToken` is public (for `GameFuseMultiplayer.UseToken`)
+- A compile check of the whole Runtime folder outside Unity (`Tests~/GameFuse.Unity.CompileCheck`)
+
+### Changed
+- Multiplayer and error classes moved from the `GameFuseCSharp` namespace to `GameFuse`
+- Multiplayer and the error catcher read the game ID and API key from `GameFuseSettings`; `GameFuse.SetUpGame` is gone
+- `GameFuse.CatchErrors()` / `GameFuse.SendError()` are now `GameFuseErrors.CatchErrors()` / `GameFuseErrors.SendError()`
+
+### Removed
+- The callback API (`GameFuse.SetUpGame`, `GameFuse.SignIn`, `GameFuseUser.AddCredits(..., callback)` and the rest) and its
+  `GameFuseInitializer` prefab. It is kept on the `legacy-callback-api` branch.
+
+## [1.0.0] - 2025-05-17
+
+### Added
+- Initial release of the GameFuse SDK
+- Authentication (sign up, sign in, sign out)
+- User profile management
+- Game rounds API integration
+- Store integration
+- Credits system
+- Friends system
+- Groups functionality
+- Messaging capabilities
+- Leaderboards
+- Editor API testing tool
+- Sample UI implementation

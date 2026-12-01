@@ -1,10 +1,10 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
-    /// <summary>Class <c>GameFuseErrorPump</c> runs the error queue of GameFuse.CatchErrors and
-    /// GameFuse.SendError on Unity's main thread: it saves new events and sends them in batches.
+    /// <summary>Class <c>GameFuseErrorPump</c> runs the error queue of GameFuseErrors.CatchErrors and
+    /// GameFuseErrors.SendError on Unity's main thread: it saves new events and sends them in batches.
     /// It is created for you (hidden, survives scene loads); you never add it yourself.</summary>
     public class GameFuseErrorPump : MonoBehaviour
     {

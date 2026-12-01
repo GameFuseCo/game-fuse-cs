@@ -1,25 +1,33 @@
 {
-    "name": "com.gamefuse.sdk",
-    "version": "1.1.0",
-    "displayName": "GameFuse Unity SDK",
-    "description": "A Unity package for GameFuse integration.",
-    "unity": "2020.3",
-    "keywords": [
-      "gamefuse",
-      "sdk",
-      "unity"
-    ],
-    "author": {
-      "name": "Mitchell Meyer",
-      "email": "support@gamefuse.co",
-      "url": "https://gamefuse.co"
-    },
-    "samples": [
+  "name": "com.gamefuse.sdk",
+  "version": "2.0.0",
+  "displayName": "GameFuse SDK",
+  "description": "GameFuse SDK for Unity: sign up and sign in, store, credits, friends, groups, chat, leaderboards, game rounds, realtime multiplayer and error reports.",
+  "unity": "2022.3",
+  "unityRelease": "0f1",
+  "documentationUrl": "https://docs.gamefuse.co",
+  "changelogUrl": "https://github.com/GameFuseCo/game-fuse-cs/blob/main/com.gamefuse.sdk/CHANGELOG.md",
+  "dependencies": {
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  },
+  "keywords": [
+    "gamefuse",
+    "sdk",
+    "api",
+    "backend",
+    "multiplayer",
+    "game"
+  ],
+  "author": {
+    "name": "GameFuse",
+    "email": "support@gamefuse.co",
+    "url": "https://gamefuse.co"
+  },
+  "samples": [
     {
-      "displayName": "GameFuse Example",
-      "description": "An example scene demonstrating how to use the GameFuse SDK.",
-      "path": "Samples~/GameFuse Example"
+      "displayName": "GameFuse Sample UI",
+      "description": "Sample UI for the GameFuse SDK: sign in, sign up, store, friends, groups, messages, leaderboards and game rounds",
+      "path": "Samples~/GameFuseReferenceUI"
     }
-    ]
-  }
-  
+  ]
+}

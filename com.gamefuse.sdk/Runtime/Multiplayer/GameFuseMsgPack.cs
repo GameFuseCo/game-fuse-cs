@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
     /// <summary>Class <c>GameFuseMsgPack</c> reads and writes MessagePack, the
     /// format multiplayer messages travel in. Plain C#, no UnityEngine.

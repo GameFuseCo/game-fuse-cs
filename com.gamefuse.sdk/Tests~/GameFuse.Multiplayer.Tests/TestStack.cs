@@ -5,7 +5,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Xunit;
 
-namespace GameFuseCSharp.Tests
+namespace GameFuse.Tests
 {
     /// <summary>Starts the shared GameFuse multiplayer test stack (a fake GameFuse API and the real
     /// multiplayer host) from game-fuse-rails/multiplayer/scripts/test-stack.mjs, once for all the

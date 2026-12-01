@@ -1,7 +1,7 @@
 #if UNITY_WEBGL && !UNITY_EDITOR
 using System.Runtime.InteropServices;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
     /// <summary>The bridge GameFuseMultiplayerUnity.Create() uses in WebGL builds: the calls go to
     /// GameFuseMultiplayerWebGL.jslib, which runs GameFuse's browser client (the browser's own

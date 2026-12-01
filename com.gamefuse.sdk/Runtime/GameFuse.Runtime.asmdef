@@ -1,3 +1,16 @@
 {
-	"name": "GameFuse.Runtime"
+    "name": "GameFuse.Runtime",
+    "rootNamespace": "GameFuse",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [
+        "Newtonsoft.Json.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
 }

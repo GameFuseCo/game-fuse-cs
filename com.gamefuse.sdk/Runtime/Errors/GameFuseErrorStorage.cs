@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
     /// <summary>Where the error queue is saved between runs.</summary>
     internal interface IGameFuseErrorStore

@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
+using GameFuse.Config;
 using UnityEngine;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
     /// <summary>Class <c>GameFusePlayerPrefsStorage</c> keeps the multiplayer guest token and
     /// resume data in PlayerPrefs, so a guest keeps their player between runs.</summary>
@@ -68,7 +69,7 @@ namespace GameFuseCSharp
     }
 
     /// <summary>Class <c>GameFuseMultiplayerUnity</c> makes a GameFuseMultiplayer for a Unity
-    /// game: it takes the game id and token from GameFuse.SetUpGame, keeps the guest token in
+    /// game: it takes the game id and API key from GameFuseSettings, keeps the guest token in
     /// PlayerPrefs, runs events on the main thread, and signs in as the current GameFuseUser if
     /// one is signed in.
     /// <code>
@@ -81,21 +82,23 @@ namespace GameFuseCSharp
     /// via GameFuseMultiplayerWebGL.jslib; your code stays the same.</summary>
     public static class GameFuseMultiplayerUnity
     {
-        /// <summary>Call after GameFuse.SetUpGame has finished. apiUrl defaults to the GameFuse
+        /// <summary>Needs your game id and API key: a GameFuseSettings asset in a Resources folder, or
+        /// GameFuseSettings.Configure(gameId, gameApiKey) called first. apiUrl defaults to the GameFuse
         /// address the rest of the SDK uses.</summary>
         public static GameFuseMultiplayer Create(bool autoReconnect = true, string apiUrl = null)
         {
-            if (GameFuse.Instance == null || string.IsNullOrEmpty(GameFuse.GetGameId()))
+            var settings = GameFuseSettings.Current;
+            if (settings == null || string.IsNullOrEmpty(settings.GameId) || string.IsNullOrEmpty(settings.GameApiKey))
             {
-                throw new InvalidOperationException("Set up GameFuse first: GameFuse.SetUpGame(gameId, gameToken, callback), then make the multiplayer client in the callback.");
+                throw new InvalidOperationException("Set your game id and API key first: make a GameFuseSettings asset (Assets > Create > GameFuse > Settings) in a Resources folder, or call GameFuseSettings.Configure(gameId, gameApiKey).");
             }
             // The dispatcher must exist before the WebGL bridge sends its first answer to it.
             GameFuseMultiplayerDispatcher.EnsureExists();
             var mp = new GameFuseMultiplayer(new GameFuseMultiplayerOptions
             {
-                GameId = GameFuse.GetGameId(),
-                GameToken = GameFuse.GetGameToken(),
-                ApiUrl = apiUrl ?? ApiUrlFromBaseUrl(GameFuse.GetBaseURL()),
+                GameId = settings.GameId,
+                GameToken = settings.GameApiKey,
+                ApiUrl = apiUrl ?? ApiUrlFromBaseUrl(settings.ApiBaseUrl),
                 AutoReconnect = autoReconnect,
                 Storage = new GameFusePlayerPrefsStorage(),
                 DispatchImmediately = false,
@@ -114,12 +117,12 @@ namespace GameFuseCSharp
         public static bool UseGameFuseUser(this GameFuseMultiplayer mp)
         {
             var user = GameFuseUser.CurrentUser;
-            if (user == null || !user.IsSignedIn() || string.IsNullOrEmpty(user.GetAuthenticationToken())) return false;
-            mp.UseToken(user.GetAuthenticationToken());
+            if (user == null || string.IsNullOrEmpty(user.AuthenticationToken)) return false;
+            mp.UseToken(user.AuthenticationToken);
             return true;
         }
 
-        // "https://gamefuse.co/api/v2" -> "https://gamefuse.co"
+        // "https://gamefuse.co/api/v3" -> "https://gamefuse.co"
         private static string ApiUrlFromBaseUrl(string baseUrl)
         {
             if (string.IsNullOrEmpty(baseUrl)) return GameFuseMultiplayer.DefaultApiUrl;

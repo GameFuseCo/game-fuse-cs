@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
-    /// <summary>Class <c>GameFuseErrorReporter</c> is the queue behind GameFuse.CatchErrors and
-    /// GameFuse.SendError, in plain C# (no UnityEngine) so it is tested outside Unity.
+    /// <summary>Class <c>GameFuseErrorReporter</c> is the queue behind GameFuseErrors.CatchErrors and
+    /// GameFuseErrors.SendError, in plain C# (no UnityEngine) so it is tested outside Unity.
     /// <list type="bullet">
     /// <item>Capture() may be called from any thread. It drops floods (30 a minute, the same type +
     /// message 5 a minute) and adds the event to the queue (at most 50, the oldest are dropped).</item>
@@ -19,7 +19,7 @@ namespace GameFuseCSharp
     internal class GameFuseErrorReporter
     {
         /// <summary>Keep the same as "version" in com.gamefuse.sdk/package.json (a test checks it).</summary>
-        internal const string SdkVersion = "1.1.0";
+        internal const string SdkVersion = "2.0.0";
         internal const string SdkName = "game-fuse-cs " + SdkVersion;
 
         internal TimeSpan BatchDelay = TimeSpan.FromSeconds(2);
@@ -71,7 +71,7 @@ namespace GameFuseCSharp
             set { lock (gate) url = value; }
         }
 
-        /// <summary>The game id and token from SetUpGame. Until both are known nothing is sent.</summary>
+        /// <summary>The game id and API key from GameFuseSettings. Until both are known nothing is sent.</summary>
         internal void SetGame(string id, string token)
         {
             lock (gate)
@@ -320,7 +320,7 @@ namespace GameFuseCSharp
             }
         }
 
-        /// <summary>"https://gamefuse.co/api/v2" (GameFuse.GetBaseURL) -> "https://gamefuse.co/api/v3/errors".</summary>
+        /// <summary>"https://gamefuse.co/api/v3" (GameFuseSettings.ApiBaseUrl) -> "https://gamefuse.co/api/v3/errors".</summary>
         internal static string ErrorsUrl(string baseUrl)
         {
             if (string.IsNullOrEmpty(baseUrl)) return "https://gamefuse.co/api/v3/errors";

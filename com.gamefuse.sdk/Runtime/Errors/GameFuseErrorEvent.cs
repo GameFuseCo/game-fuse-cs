@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
     /// <summary>One error, exception or crash for POST /api/v3/errors. Plain C# (no UnityEngine),
     /// so it is tested outside Unity. Field names and limits follow the GameFuse errors contract.</summary>

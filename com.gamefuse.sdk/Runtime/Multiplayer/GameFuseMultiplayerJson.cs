@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
     /// <summary>Class <c>GameFuseMultiplayerJson</c> is the small JSON reader and
     /// writer the multiplayer client uses for its HTTP calls. It uses the same value

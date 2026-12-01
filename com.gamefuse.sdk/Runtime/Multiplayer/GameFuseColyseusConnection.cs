@@ -6,7 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
     /// <summary>The binary frames a Colyseus 0.16 room speaks (the first byte is the
     /// protocol code). Type names use @colyseus/schema's string encoding, whose 16/32-bit

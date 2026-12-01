@@ -4,13 +4,14 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using GameFuse.Config;
 using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
-    /// <summary>The Unity side of GameFuse.CatchErrors / GameFuse.SendError: hooks Unity's log and
+    /// <summary>The Unity side of GameFuseErrors.CatchErrors / GameFuseErrors.SendError: hooks Unity's log and
     /// .NET's unhandled exception events, keeps the queue in persistentDataPath/GameFuse, and runs
     /// the queue (GameFuseErrorReporter) on the main thread through GameFuseErrorPump.</summary>
     internal static class GameFuseErrorsUnity
@@ -69,7 +70,7 @@ namespace GameFuseCSharp
             }
         }
 
-        #region public calls (through GameFuse)
+        #region public calls (through GameFuseErrors)
         internal static void CatchErrors(string releaseName, bool logged)
         {
             try
@@ -146,7 +147,8 @@ namespace GameFuseCSharp
                 device = SystemInfo.deviceModel;
                 scene = SceneManager.GetActiveScene().name;
                 RefreshEnvironment();
-                r.Url = GameFuseErrorReporter.ErrorsUrl(GameFuse.GetBaseURL());
+                var settings = GameFuseSettings.Current;
+                r.Url = GameFuseErrorReporter.ErrorsUrl(settings != null ? settings.ApiBaseUrl : null);
                 var folder = Path.Combine(Application.persistentDataPath, "GameFuse");
                 r.Start(new GameFuseErrorFileStore(Path.Combine(folder, "pending-errors.json")));
             }
@@ -188,15 +190,14 @@ namespace GameFuseCSharp
             quietDepth++;
             try
             {
-                var gf = GameFuse.Instance;
-                if (gf != null)
+                var settings = GameFuseSettings.Current;
+                if (settings != null && !string.IsNullOrEmpty(settings.GameId) && !string.IsNullOrEmpty(settings.GameApiKey))
                 {
-                    var id = GameFuse.GetGameId();
-                    if (!string.IsNullOrEmpty(id)) r.SetGame(id, GameFuse.GetGameToken());
+                    r.SetGame(settings.GameId, settings.GameApiKey);
                 }
                 long? signedIn = null;
                 var user = GameFuseUser.CurrentUser;
-                if (user != null && user.IsSignedIn()) signedIn = user.GetID();
+                if (user != null && user.IsAuthenticated()) signedIn = user.Id;
                 if (signedIn != userId)
                 {
                     userId = signedIn;

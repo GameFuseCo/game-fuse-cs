@@ -5,9 +5,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
 
-namespace GameFuseCSharp.Tests
+namespace GameFuse.Tests
 {
-    /// <summary>The plain C# part of GameFuse.CatchErrors / SendError (Runtime/Errors): the queue,
+    /// <summary>The plain C# part of GameFuseErrors.CatchErrors / SendError (Runtime/Errors): the queue,
     /// flood limits, batching, answers and the saved file. The Unity hooks are not run here.</summary>
     public class ErrorsTests
     {
@@ -127,7 +127,7 @@ namespace GameFuseCSharp.Tests
             Assert.Equal(true, e["handled"]);
             Assert.Equal(false, e["from_last_session"]);
             Assert.Equal("unity", e["platform"]);
-            Assert.Equal("game-fuse-cs 1.1.0", e["sdk"]);
+            Assert.Equal("game-fuse-cs 2.0.0", e["sdk"]);
             Assert.Equal("1.0.3", e["release"]);
             Assert.Equal("Windows 11", e["os"]);
             Assert.Equal("PC", e["device"]);

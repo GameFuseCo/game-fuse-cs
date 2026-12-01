@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-namespace GameFuseCSharp
+namespace GameFuse
 {
     /// <summary>Where a GameFuseMultiplayer does its networking when it cannot use .NET's own sockets
     /// and HTTP. Unity WebGL builds have no threads, ClientWebSocket or HttpClient, so there

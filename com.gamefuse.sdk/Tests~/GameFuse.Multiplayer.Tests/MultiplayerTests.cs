@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
 
-namespace GameFuseCSharp.Tests
+namespace GameFuse.Tests
 {
     /// <summary>The client against the real multiplayer host (and a fake GameFuse API), using the
     /// SDK test room from test-stack.mjs: 2 players, echo/broadcast, 'end', 'kickme', 'whoami',
