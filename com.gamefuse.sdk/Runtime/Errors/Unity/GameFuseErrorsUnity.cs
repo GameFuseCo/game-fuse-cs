@@ -28,6 +28,7 @@ namespace GameFuseCSharp
         private static string scene;
         private static long? userId;
         private static string markerPath;
+        private static readonly GameFuseErrorDedupe dedupe = new GameFuseErrorDedupe();
 
         // Also runs again when entering Play mode with domain reload turned off.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -56,7 +57,13 @@ namespace GameFuseCSharp
             {
                 lock (reporterLock)
                 {
-                    if (reporter == null) reporter = new GameFuseErrorReporter(new GameFuseUnityErrorSender());
+                    if (reporter == null)
+                    {
+                        reporter = new GameFuseErrorReporter(new GameFuseUnityErrorSender());
+                        // Filled in full on the main thread (EnsureStarted); this covers events caught
+                        // before that, e.g. SendError from another thread.
+                        reporter.Environment = new GameFuseErrorEnvironment { Platform = "unity", Sdk = GameFuseErrorReporter.SdkName };
+                    }
                     return reporter;
                 }
             }
@@ -123,6 +130,8 @@ namespace GameFuseCSharp
         // Main thread only: makes the pump and loads the queue left from the last run.
         private static bool EnsureStarted()
         {
+            // Edit mode (an editor script): no pump object in the scene, DontDestroyOnLoad would throw.
+            if (!Application.isPlaying) return false;
             var r = Reporter;
             if (pump == null)
             {
@@ -265,7 +274,10 @@ namespace GameFuseCSharp
                 if (quietDepth > 0 && Thread.CurrentThread.ManagedThreadId == mainThreadId) return;
                 if (condition != null && condition.IndexOf("/api/v3/errors", StringComparison.Ordinal) >= 0) return;
                 var r = reporter;
-                if (r != null) r.Capture(GameFuseErrorEvent.FromLog(condition, stackTrace, isException));
+                if (r == null) return;
+                var e = GameFuseErrorEvent.FromLog(condition, stackTrace, isException);
+                if (isException && dedupe.IsDuplicate(new[] { GameFuseErrorDedupe.Key(e.Type, e.Message) }, true)) return;
+                r.Capture(e);
             }
             catch
             {
@@ -279,13 +291,15 @@ namespace GameFuseCSharp
             {
                 var r = reporter;
                 if (r == null) return;
-                var level = args.IsTerminating ? "crash" : "exception";
+                // "exception", not "crash", even when IsTerminating: Unity's Mono sets it for any
+                // exception escaping a thread, yet the game keeps running.
                 var exception = args.ExceptionObject as Exception;
+                if (exception != null && dedupe.IsDuplicate(GameFuseErrorDedupe.Keys(exception), false)) return;
                 var e = exception != null
-                    ? GameFuseErrorEvent.FromException(exception, level, false)
-                    : GameFuseErrorEvent.FromMessage(Convert.ToString(args.ExceptionObject), level, false);
+                    ? GameFuseErrorEvent.FromException(exception, "exception", false)
+                    : GameFuseErrorEvent.FromMessage(Convert.ToString(args.ExceptionObject), "exception", false);
                 r.Capture(e);
-                if (args.IsTerminating) r.SaveNow(); // the process is dying: write it down now
+                if (args.IsTerminating) r.SaveNow(); // in case the process really is dying: write it down now
             }
             catch
             {
@@ -298,7 +312,9 @@ namespace GameFuseCSharp
             try
             {
                 var r = reporter;
-                if (r != null) r.Capture(GameFuseErrorEvent.FromException(args.Exception, "exception", false));
+                if (r == null || args.Exception == null) return;
+                if (dedupe.IsDuplicate(GameFuseErrorDedupe.Keys(args.Exception), false)) return;
+                r.Capture(GameFuseErrorEvent.FromException(args.Exception, "exception", false));
             }
             catch
             {
@@ -323,7 +339,7 @@ namespace GameFuseCSharp
             try
             {
                 request = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPOST);
-                request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
+                request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body)) { contentType = "application/json" };
                 request.downloadHandler = new DownloadHandlerBuffer();
                 request.SetRequestHeader("Content-Type", "application/json");
                 request.timeout = 30;

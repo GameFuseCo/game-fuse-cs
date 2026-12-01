@@ -613,5 +613,30 @@ namespace GameFuseCSharp.Tests
             }
         }
         #endregion
+            #region the same exception from two hooks
+        [Fact]
+        public void AnExceptionHeardByBothHooksIsReportedOnce()
+        {
+            var clock = new FakeClock();
+            var dedupe = new GameFuseErrorDedupe(() => clock.Now);
+            var thrown = new InvalidOperationException("bad state");
+            var logged = GameFuseErrorEvent.FromLog("System.InvalidOperationException: bad state", "at X()", true);
+            var logKey = new[] { GameFuseErrorDedupe.Key(logged.Type, logged.Message) };
+
+            // Unity's log first, then .NET's event
+            Assert.False(dedupe.IsDuplicate(logKey, true));
+            Assert.True(dedupe.IsDuplicate(GameFuseErrorDedupe.Keys(thrown), false));
+
+            // .NET's event first, then Unity's log (a task's AggregateException matches its inner one)
+            Assert.False(dedupe.IsDuplicate(GameFuseErrorDedupe.Keys(new AggregateException(thrown)), false));
+            Assert.True(dedupe.IsDuplicate(logKey, true));
+
+            // the same hook twice is not a duplicate, and nothing matches after the window
+            Assert.False(dedupe.IsDuplicate(logKey, true));
+            Assert.False(dedupe.IsDuplicate(logKey, true));
+            clock.Advance(6);
+            Assert.False(dedupe.IsDuplicate(GameFuseErrorDedupe.Keys(thrown), false));
+        }
+        #endregion
     }
 }

@@ -329,4 +329,74 @@ namespace GameFuseCSharp
             }
         }
     }
+    /// <summary>Unity logs an exception thrown on another thread (or in a task) itself, and .NET also
+    /// raises AppDomain.UnhandledException / TaskScheduler.UnobservedTaskException for it, so the
+    /// error catcher hears the same exception twice. This drops the second one: an exception seen by
+    /// one hook is skipped if the other hook reported the same type + message a few seconds earlier.
+    /// Any thread.</summary>
+    internal class GameFuseErrorDedupe
+    {
+        private struct Seen
+        {
+            public string Key;
+            public bool FromLog;
+            public DateTime At;
+        }
+
+        internal TimeSpan Window = TimeSpan.FromSeconds(5);
+        private const int MaxRemembered = 20;
+        private readonly object gate = new object();
+        private readonly List<Seen> recent = new List<Seen>();
+        private readonly Func<DateTime> clock;
+
+        public GameFuseErrorDedupe(Func<DateTime> clock = null)
+        {
+            this.clock = clock ?? (() => DateTime.UtcNow);
+        }
+
+        internal static string Key(string type, string message)
+        {
+            message = message ?? "";
+            if (message.Length > 200) message = message.Substring(0, 200);
+            return (type ?? "") + "\n" + message.Trim();
+        }
+
+        /// <summary>Keys for an exception: itself and, for an AggregateException holding one
+        /// exception, the one inside (Unity may log either).</summary>
+        internal static List<string> Keys(Exception exception)
+        {
+            var keys = new List<string>();
+            var e = exception;
+            for (int i = 0; e != null && i < 5; i++)
+            {
+                keys.Add(Key(e.GetType().Name, string.IsNullOrEmpty(e.Message) ? e.GetType().Name : e.Message));
+                var aggregate = e as AggregateException;
+                e = aggregate != null && aggregate.InnerExceptions.Count == 1 ? aggregate.InnerExceptions[0] : null;
+            }
+            return keys;
+        }
+
+        /// <summary>True if the other hook reported one of these keys within the window (that report
+        /// is then used up). Otherwise remembers them for this hook and returns false.</summary>
+        internal bool IsDuplicate(IList<string> keys, bool fromLog)
+        {
+            if (keys == null || keys.Count == 0) return false;
+            lock (gate)
+            {
+                var now = clock();
+                recent.RemoveAll(s => now - s.At > Window);
+                for (int i = 0; i < recent.Count; i++)
+                {
+                    if (recent[i].FromLog != fromLog && keys.Contains(recent[i].Key))
+                    {
+                        recent.RemoveAt(i);
+                        return true;
+                    }
+                }
+                foreach (var key in keys) recent.Add(new Seen { Key = key, FromLog = fromLog, At = now });
+                if (recent.Count > MaxRemembered) recent.RemoveRange(0, recent.Count - MaxRemembered);
+                return false;
+            }
+        }
+    }
 }
