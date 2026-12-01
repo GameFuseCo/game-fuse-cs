@@ -101,6 +101,7 @@ namespace GameFuseCSharp
         private readonly List<KeyValuePair<string, object>> unheardMessages = new List<KeyValuePair<string, object>>();
 
         private GameFuseColyseusConnection inner;
+        private int bridgeRoomId = -1; // set when the room lives in a bridge (Unity WebGL)
         private volatile bool reconnecting;
         private volatile bool closed;
         private string closeDetail;
@@ -192,6 +193,11 @@ namespace GameFuseCSharp
             {
                 throw new ArgumentException("room.Send: the message type must be a non-empty string, for example room.Send(\"move\", new Dictionary<string, object> { { \"x\", 1 } }).");
             }
+            if (bridgeRoomId >= 0)
+            {
+                if (!closed && !reconnecting) owner.BridgeRoomSend(bridgeRoomId, type, data);
+                return;
+            }
             var frame = GameFuseColyseusProtocol.EncodeRoomData("m", new List<object> { type, data });
             var connection = inner;
             if (!closed && !reconnecting && connection != null) connection.Send(frame);
@@ -201,6 +207,7 @@ namespace GameFuseCSharp
         public void Leave()
         {
             if (closed) return;
+            if (bridgeRoomId >= 0) { owner.BridgeRoomLeave(bridgeRoomId); return; } // the bridge reports "closed" ("left")
             if (reconnecting) Close("left"); // nothing to tell the server over; it will time the seat out
             else if (inner != null) inner.Leave();
         }
@@ -310,6 +317,71 @@ namespace GameFuseCSharp
             // Anything else is a connection that dropped.
             if (!owner.AutoReconnect || ReconnectSeconds == 0) { Close("lost"); return; }
             var ignored = Reconnect();
+        }
+        #endregion
+
+        #region bridge (Unity WebGL: the browser client owns the connection)
+        internal void AttachBridge(int roomId, IDictionary<string, object> joined)
+        {
+            bridgeRoomId = roomId;
+            ApplyHello(joined);
+            ready.TrySetResult(true);
+            GameFuseMultiplayerBridgeEvents.Track(roomId, this);
+            var players = GameFuseMultiplayerBridgeEvents.Get(joined, "players");
+            if (players != null) BridgeEvent("players", new Dictionary<string, object> { { "players", players } });
+        }
+
+        private void ApplyHello(IDictionary<string, object> hello)
+        {
+            var me = GameFuseMultiplayerBridgeEvents.Get(hello, "me");
+            if (me != null) Me = GameFuseRoomPlayer.From(me);
+            var code = GameFuseMultiplayerBridgeEvents.Get(hello, "code") as string;
+            if (code != null) Code = code;
+            var seconds = GameFuseMultiplayerBridgeEvents.Get(hello, "reconnectSeconds");
+            if (seconds != null) ReconnectSeconds = (int)GameFuseRoomPlayer.ToLong(seconds);
+        }
+
+        // One event from the bridge, on the thread that called GameFuseMultiplayerBridgeEvents.Receive.
+        internal void BridgeEvent(string ev, IDictionary<string, object> e)
+        {
+            if (closed) return;
+            switch (ev)
+            {
+                case "message":
+                {
+                    var type = Convert.ToString(GameFuseMultiplayerBridgeEvents.Get(e, "type"), System.Globalization.CultureInfo.InvariantCulture);
+                    var data = GameFuseMultiplayerBridgeEvents.Get(e, "data");
+                    owner.Post(() => DeliverMessage(type, data));
+                    return;
+                }
+                case "players":
+                {
+                    var list = new List<GameFuseRoomPlayer>();
+                    var items = GameFuseMultiplayerBridgeEvents.Get(e, "players") as IList<object>;
+                    if (items != null) foreach (var item in items) { var p = GameFuseRoomPlayer.From(item); if (p != null) list.Add(p); }
+                    var players = list.AsReadOnly();
+                    owner.Post(() =>
+                    {
+                        Players = players;
+                        foreach (var l in Snapshot(playersListeners)) Call(() => l(players));
+                    });
+                    return;
+                }
+                case "reconnecting":
+                    reconnecting = true;
+                    owner.Post(() => { foreach (var l in Snapshot(reconnectingListeners)) Call(l); });
+                    return;
+                case "reconnected":
+                    ApplyHello(e);
+                    reconnecting = false;
+                    owner.Post(() => { foreach (var l in Snapshot(reconnectedListeners)) Call(l); });
+                    return;
+                case "closed":
+                    closeDetail = GameFuseMultiplayerBridgeEvents.Get(e, "detail") as string;
+                    GameFuseMultiplayerBridgeEvents.Forget(bridgeRoomId);
+                    Close(GameFuseMultiplayerBridgeEvents.Get(e, "reason") as string ?? "lost");
+                    return;
+            }
         }
         #endregion
 

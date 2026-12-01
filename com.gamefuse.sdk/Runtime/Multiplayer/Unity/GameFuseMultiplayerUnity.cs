@@ -34,14 +34,18 @@ namespace GameFuseCSharp
         private static GameFuseMultiplayerDispatcher _instance;
         private readonly List<GameFuseMultiplayer> clients = new List<GameFuseMultiplayer>();
 
+        // The GameObject's name is what GameFuseMultiplayerWebGL.jslib sends to: keep them the same.
+        internal static void EnsureExists()
+        {
+            if (_instance != null) return;
+            var go = new GameObject("GameFuseMultiplayerDispatcher");
+            DontDestroyOnLoad(go);
+            _instance = go.AddComponent<GameFuseMultiplayerDispatcher>();
+        }
+
         internal static void Register(GameFuseMultiplayer client)
         {
-            if (_instance == null)
-            {
-                var go = new GameObject("GameFuseMultiplayerDispatcher");
-                DontDestroyOnLoad(go);
-                _instance = go.AddComponent<GameFuseMultiplayerDispatcher>();
-            }
+            EnsureExists();
             if (!_instance.clients.Contains(client)) _instance.clients.Add(client);
         }
 
@@ -55,6 +59,12 @@ namespace GameFuseCSharp
         {
             for (int i = 0; i < clients.Count; i++) clients[i].DispatchEvents();
         }
+
+        /// <summary>WebGL: answers and room events from GameFuseMultiplayerWebGL.jslib (Unity's SendMessage calls this).</summary>
+        public void OnBridgeEvent(string json)
+        {
+            GameFuseMultiplayerBridgeEvents.Receive(json);
+        }
     }
 
     /// <summary>Class <c>GameFuseMultiplayerUnity</c> makes a GameFuseMultiplayer for a Unity
@@ -66,7 +76,9 @@ namespace GameFuseCSharp
     /// if (!mp.IsSignedIn) await mp.SignInAsGuest();
     /// var room = await mp.JoinQueue("1v1", new Dictionary&lt;string, object&gt; { { "clientVersion", "1" } });
     /// </code>
-    /// Not for WebGL builds: System.Net.WebSockets.ClientWebSocket does not run there.</summary>
+    /// Works on desktop, mobile, the editor and WebGL. In WebGL builds (no threads, ClientWebSocket or
+    /// HttpClient) the networking goes through the browser's own WebSocket and fetch instead,
+    /// via GameFuseMultiplayerWebGL.jslib; your code stays the same.</summary>
     public static class GameFuseMultiplayerUnity
     {
         /// <summary>Call after GameFuse.SetUpGame has finished. apiUrl defaults to the GameFuse
@@ -77,9 +89,8 @@ namespace GameFuseCSharp
             {
                 throw new InvalidOperationException("Set up GameFuse first: GameFuse.SetUpGame(gameId, gameToken, callback), then make the multiplayer client in the callback.");
             }
-#if UNITY_WEBGL && !UNITY_EDITOR
-            Debug.LogWarning("GameFuse multiplayer: the C# client uses System.Net.WebSockets.ClientWebSocket, which does not work in WebGL builds.");
-#endif
+            // The dispatcher must exist before the WebGL bridge sends its first answer to it.
+            GameFuseMultiplayerDispatcher.EnsureExists();
             var mp = new GameFuseMultiplayer(new GameFuseMultiplayerOptions
             {
                 GameId = GameFuse.GetGameId(),
@@ -89,6 +100,9 @@ namespace GameFuseCSharp
                 Storage = new GameFusePlayerPrefsStorage(),
                 DispatchImmediately = false,
                 OnListenerError = Debug.LogException,
+#if UNITY_WEBGL && !UNITY_EDITOR
+                Bridge = new GameFuseMultiplayerWebGL(),   // the browser's WebSocket and fetch
+#endif
             });
             GameFuseMultiplayerDispatcher.Register(mp);
             UseGameFuseUser(mp);

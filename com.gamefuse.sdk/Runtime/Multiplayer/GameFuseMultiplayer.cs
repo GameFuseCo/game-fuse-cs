@@ -85,6 +85,9 @@ namespace GameFuseCSharp
         public Action<Exception> OnListenerError;
         /// <summary>Optional HTTP handler (for proxies or tests).</summary>
         public HttpMessageHandler HttpHandler;
+        /// <summary>Do the networking through this instead of ClientWebSocket and HttpClient.
+        /// GameFuseMultiplayerUnity.Create() sets it on WebGL builds; leave it null elsewhere.</summary>
+        public IGameFuseMultiplayerBridge Bridge;
     }
 
     /// <summary>Class <c>GameFuseMultiplayer</c> is the realtime multiplayer client.
@@ -109,6 +112,8 @@ namespace GameFuseCSharp
         private readonly ConcurrentQueue<Action> events = new ConcurrentQueue<Action>();
         private readonly Action<Exception> onListenerError;
         private CancellationTokenSource waiting;
+        private readonly IGameFuseMultiplayerBridge bridge;
+        private readonly int bridgeId;
         #endregion
 
         #region public state
@@ -140,9 +145,52 @@ namespace GameFuseCSharp
             DispatchImmediately = options.DispatchImmediately;
             storage = options.Storage ?? new GameFuseMemoryStorage();
             onListenerError = options.OnListenerError ?? (error => Console.Error.WriteLine("GameFuse multiplayer: an event listener threw: " + error));
+            bridge = options.Bridge;
+            if (bridge != null)
+            {
+                // No HttpClient: the bridge does the networking (WebGL has neither threads nor HttpClient).
+                bridgeId = GameFuseMultiplayerBridgeEvents.NextId();
+                bridge.Create(bridgeId, GameFuseMultiplayerJson.Serialize(new Dictionary<string, object>
+                {
+                    { "apiUrl", apiUrl }, { "gameId", GameIdForJson() }, { "gameToken", gameToken }, { "autoReconnect", AutoReconnect },
+                }));
+                return;
+            }
             http = options.HttpHandler != null ? new HttpClient(options.HttpHandler, false) : new HttpClient();
             http.Timeout = Timeout.InfiniteTimeSpan; // matchmaking can wait longer than HttpClient's default; each call has its own limit
         }
+
+        /// <summary>True when the networking goes through an IGameFuseMultiplayerBridge (Unity WebGL).</summary>
+        public bool UsesBridge { get { return bridge != null; } }
+
+        #region bridge
+        private Task<object> BridgeCall(string method, params object[] args)
+        {
+            int callId = GameFuseMultiplayerBridgeEvents.NextId();
+            var answer = GameFuseMultiplayerBridgeEvents.Expect(callId);
+            bridge.Call(bridgeId, callId, method, GameFuseMultiplayerJson.Serialize(new List<object>(args)));
+            return answer;
+        }
+
+        private async Task<GameFuseRoom> BridgeJoin(string method, params object[] args)
+        {
+            var value = await BridgeCall(method, args) as IDictionary<string, object>;
+            if (value == null) return null; // resume: nothing to go back to
+            var room = new GameFuseRoom(this, null);
+            room.AttachBridge((int)GameFuseRoomPlayer.ToLong(GameFuseMultiplayerBridgeEvents.Get(value, "room")), value);
+            return room;
+        }
+
+        internal void BridgeRoomSend(int roomId, string type, object data)
+        {
+            bridge.RoomSend(roomId, type, GameFuseMultiplayerJson.Serialize(data));
+        }
+
+        internal void BridgeRoomLeave(int roomId)
+        {
+            bridge.RoomLeave(roomId);
+        }
+        #endregion
 
         private string GuestKey { get { return "gamefuse.guest." + gameId; } }
         private string SessionKey { get { return "gamefuse.room." + gameId; } }
@@ -152,6 +200,13 @@ namespace GameFuseCSharp
         /// runs, with a saved storage such as PlayerPrefs) reuse it, so a guest keeps their scores.</summary>
         public async Task SignInAsGuest()
         {
+            if (bridge != null)
+            {
+                var signedIn = await BridgeCall("signInAsGuest") as IDictionary<string, object>;
+                Token = GameFuseMultiplayerBridgeEvents.Get(signedIn, "token") as string;
+                IsGuest = true;
+                return;
+            }
             IsGuest = true;
             Token = storage.GetItem(GuestKey);
             if (!string.IsNullOrEmpty(Token)) return;
@@ -163,6 +218,7 @@ namespace GameFuseCSharp
         {
             IsGuest = false;
             Token = authenticationToken;
+            if (bridge != null) BridgeCall("useToken", authenticationToken);
         }
 
         private async Task MakeGuest()
@@ -197,12 +253,14 @@ namespace GameFuseCSharp
         /// Pass options["clientVersion"] to keep players on different builds apart.</summary>
         public Task<GameFuseRoom> JoinQueue(string queue, IDictionary<string, object> options = null)
         {
+            if (bridge != null) return BridgeJoin("joinQueue", queue, options ?? new Dictionary<string, object>());
             return Join(new Dictionary<string, object> { { "mode", "queue" }, { "queue", queue } }, options);
         }
 
         /// <summary>Stops waiting in a queue: a JoinQueue still waiting to be placed throws with Code "cancelled".</summary>
         public void LeaveQueue()
         {
+            if (bridge != null) { BridgeCall("leaveQueue"); return; }
             var current = waiting;
             if (current != null)
             {
@@ -214,6 +272,7 @@ namespace GameFuseCSharp
         /// CreateRoom("superpong", options) runs that game mode's room code; CreateRoom() runs the "default" mode's.</summary>
         public Task<GameFuseRoom> CreateRoom(string gameMode = null, IDictionary<string, object> options = null)
         {
+            if (bridge != null) return BridgeJoin("createRoom", gameMode, options ?? new Dictionary<string, object>());
             var request = new Dictionary<string, object> { { "mode", "create" } };
             if (gameMode != null) request["gameMode"] = gameMode;
             return Join(request, options);
@@ -227,6 +286,7 @@ namespace GameFuseCSharp
         /// <summary>Joins a private room by its 6-character code.</summary>
         public Task<GameFuseRoom> JoinRoom(string code, IDictionary<string, object> options = null)
         {
+            if (bridge != null) return BridgeJoin("joinRoom", code, options ?? new Dictionary<string, object>());
             return Join(new Dictionary<string, object> { { "mode", "code" }, { "code", code } }, options);
         }
 
@@ -234,6 +294,7 @@ namespace GameFuseCSharp
         /// held. Returns the room, or null if there is nothing to go back to.</summary>
         public async Task<GameFuseRoom> Resume()
         {
+            if (bridge != null) return await BridgeJoin("resume");
             string hostUrl, token;
             if (!ReadSession(out hostUrl, out token)) return null;
             foreach (var wait in ResumeWaitsMs)

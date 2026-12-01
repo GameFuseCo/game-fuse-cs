@@ -3,7 +3,7 @@ Use Game Fuse C# in your Unity project to easily add authenticaion, user data, l
 
 ## What's new
 
-- **Realtime multiplayer for Unity:** `GameFuseMultiplayer` covers matchmaking queues, private rooms with a 6-character code, messages both ways and reconnecting after a drop. It uses only .NET's built-in `ClientWebSocket` and `HttpClient`, with no extra packages. See [Multiplayer](#multiplayer) below and the [Unity C# client docs](https://docs.gamefuse.co/Multiplayer/unity%20c%23%20client/).
+- **Realtime multiplayer for Unity:** `GameFuseMultiplayer` covers matchmaking queues, private rooms with a 6-character code, messages both ways and reconnecting after a drop. It uses only .NET's built-in `ClientWebSocket` and `HttpClient`, with no extra packages, and works in WebGL builds too (there it uses the browser's own WebSocket). See [Multiplayer](#multiplayer) below and the [Unity C# client docs](https://docs.gamefuse.co/Multiplayer/unity%20c%23%20client/).
 - **AI coding tools (MCP):** connect Claude Code, Cursor and others to your GameFuse games. See [AI coding tools (MCP)](#ai-coding-tools-mcp).
 - **Docs:** everything is at https://docs.gamefuse.co.
 
@@ -510,7 +510,7 @@ var mp = new GameFuseMultiplayer(new GameFuseMultiplayerOptions
 
 The multiplayer core (`Runtime/Multiplayer/*.cs`) is plain C# with no UnityEngine dependency (`ClientWebSocket`, `HttpClient`, its own MessagePack and JSON code); only `Runtime/Multiplayer/Unity/` uses UnityEngine.
 
-**WebGL:** the client uses `System.Net.WebSockets.ClientWebSocket`, which does not work in Unity WebGL builds, so multiplayer from this package is not supported on WebGL for now. A WebGL game can use the browser client (https://docs.gamefuse.co/Multiplayer/overview/) through a `.jslib` plugin instead. Desktop, mobile and the editor are fine.
+**WebGL:** works with the same code. WebGL builds have no threads, `ClientWebSocket` or `HttpClient`, so in a WebGL build `GameFuseMultiplayerUnity.Create()` hands the networking to GameFuse's browser client through `Runtime/Multiplayer/Unity/GameFuseMultiplayerWebGL.jslib`, which uses the browser's own WebSocket and fetch. You do not change anything: the same `SignInAsGuest`, `JoinQueue`, `Send` and events work, on the main thread. The browser client is loaded from jsDelivr (`cdn.jsdelivr.net/gh/GameFuseCo/game-fuse-js@<commit>/V3/gameFuseMultiplayer.js`) the first time it is needed; to serve it yourself, add that file to your WebGL template with a `<script>` tag and it is used instead. A WebGL player and a desktop player can be in the same room. In the editor (Play mode) the normal C# client is used.
 
 ### Running the multiplayer tests
 
@@ -522,6 +522,8 @@ dotnet test GameFuse.Multiplayer.Tests
 ```
 
 The tests start the stack themselves on ports 3192 (API) and 2692 (host); set `GF_TEST_RAILS_PORT` / `GF_TEST_HOST_PORT` to change them.
+
+`WebGLBridgeTests` also run the WebGL `.jslib` in Node (`Tests~/webgl-bridge-harness.mjs`) with the browser client from a `game-fuse-js` checkout next to this repository (or set `GAMEFUSE_JS_DIR`), so a "WebGL" player is matched with a normal C# player. They do not run a real Unity WebGL build.
 
 ## AI coding tools (MCP)
 
