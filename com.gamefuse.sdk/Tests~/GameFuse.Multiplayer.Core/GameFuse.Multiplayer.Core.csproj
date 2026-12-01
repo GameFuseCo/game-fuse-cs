@@ -2,7 +2,8 @@
   <!--
     The multiplayer core from Runtime/Multiplayer, compiled outside Unity with no Unity references.
     netstandard2.0 and C# 8 match what Unity 2020.3+ accepts, so this build also catches APIs or
-    syntax Unity would reject. The Unity-only layer (Runtime/Multiplayer/Unity) is left out.
+    syntax Unity would reject. The error catcher core (Runtime/Errors) is compiled here too.
+    The Unity-only layers (Runtime/Multiplayer/Unity, Runtime/Errors/Unity) are left out.
   -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
@@ -14,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Runtime/Multiplayer/*.cs" Link="Multiplayer/%(Filename)%(Extension)" />
+    <Compile Include="../../Runtime/Errors/*.cs" Link="Errors/%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="GameFuse.Multiplayer.Tests" />
   </ItemGroup>
 </Project>

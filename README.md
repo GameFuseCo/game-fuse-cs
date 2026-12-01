@@ -4,6 +4,7 @@ Use Game Fuse C# in your Unity project to easily add authenticaion, user data, l
 ## What's new
 
 - **Realtime multiplayer for Unity:** `GameFuseMultiplayer` covers matchmaking queues, private rooms with a 6-character code, messages both ways and reconnecting after a drop. It uses only .NET's built-in `ClientWebSocket` and `HttpClient`, with no extra packages, and works in WebGL builds too (there it uses the browser's own WebSocket). See [Multiplayer](#multiplayer) below and the [Unity C# client docs](https://docs.gamefuse.co/Multiplayer/unity%20c%23%20client/).
+- **Catch errors:** `GameFuse.CatchErrors()` sends your game's exceptions, logged errors and crashes to the Errors tab on the dashboard; `GameFuse.SendError(...)` sends your own. See [Catch errors](#catch-errors).
 - **AI coding tools (MCP):** connect Claude Code, Cursor and others to your GameFuse games. See [AI coding tools (MCP)](#ai-coding-tools-mcp).
 - **Docs:** everything is at https://docs.gamefuse.co.
 
@@ -372,6 +373,36 @@ void LeaderboardEntryCleared(string message, bool hasError)
 ```
 
 
+## Catch errors
+
+Send your game's errors, exceptions and crashes to the **Errors** tab of your game on the GameFuse dashboard, which groups them, graphs them and emails you about new errors and bursts. One line at start, on the main thread:
+
+```
+GameFuse.SetUpGame(gameID, gameToken, GameSetUpCallback);
+GameFuse.CatchErrors();   // or CatchErrors(release: "1.0.3", captureLoggedErrors: false)
+```
+
+It can go before `SetUpGame` finishes: events wait until the game id and token are known. `release` defaults to `Application.version`.
+
+What it catches: uncaught exceptions (`level` "exception"), `Debug.LogError` and failed asserts (`level` "error"; turn off with `captureLoggedErrors: false`), `AppDomain.CurrentDomain.UnhandledException` and unobserved task exceptions. Each event gets the platform, SDK version, release, OS, device, the signed-in GameFuse player and the active scene.
+
+Send one yourself (works without `CatchErrors`, still needs `SetUpGame`):
+
+```
+try { LoadSave(); }
+catch (Exception e) { GameFuse.SendError(e, new Dictionary<string, object> { { "slot", 2 } }); }
+
+GameFuse.SendError("Shop prices did not load");
+```
+
+How it behaves:
+- Every event is saved first to `Application.persistentDataPath/GameFuse/pending-errors.json` (at most 50), then sent in batches of up to 25 about 2 seconds later, with `UnityWebRequest` (works in WebGL builds). Whatever was not sent is sent on the next start, marked as from the last session.
+- Desktop builds (not the editor, mobile, WebGL or consoles) leave a "running" file while the game runs; if it is still there next start, a "crash" event "The game closed unexpectedly last time" is sent.
+- At most 30 events a minute, and the same error at most 5 times a minute. It never throws and never reports its own failures.
+
+Docs: https://docs.gamefuse.co/Errors/overview/
+
+
 ## Multiplayer
 
 GameFuse Multiplayer runs your game's rooms on GameFuse's servers: players join a queue, open a private room with a 6-character code, or join one by code, and your room code (one JavaScript file you upload) runs the match. The C# client is in `Runtime/Multiplayer` and speaks the same protocol, with the same API shape, as the browser client.
@@ -525,6 +556,8 @@ The tests start the stack themselves on ports 3192 (API) and 2692 (host); set `G
 
 `WebGLBridgeTests` also run the WebGL `.jslib` in Node (`Tests~/webgl-bridge-harness.mjs`) with the browser client from a `game-fuse-js` checkout next to this repository (or set `GAMEFUSE_JS_DIR`), so a "WebGL" player is matched with a normal C# player. They do not run a real Unity WebGL build.
 
+The same project also tests the error catcher's plain C# part (`Runtime/Errors`: queue, limits, batching, answers); those need no server: `dotnet test GameFuse.Multiplayer.Tests --filter ErrorsTests`.
+
 ## AI coding tools (MCP)
 
 GameFuse has an MCP server: connect an AI coding tool (Claude Code, Cursor, Windsurf, VS Code and others) and it can read the docs, change game settings, and upload and run multiplayer room code for you.
@@ -575,6 +608,9 @@ public void GetLeaderboard(int limit, bool onePerUser, Action < string, bool > c
 
 ###GameFuse.cs
 public static void SetUpGame(string gameId, string token, Action < string, bool > callback = null);
+public static void CatchErrors(string release = null, bool captureLoggedErrors = true); //Send errors, exceptions and crashes to the Errors tab
+public static void SendError(Exception exception, Dictionary<string, object> context = null);
+public static void SendError(string message, Dictionary<string, object> context = null);
 public static string GetGameId();
 public static string GetGameName();
 public static string GetGameDescription();

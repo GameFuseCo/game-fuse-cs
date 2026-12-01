@@ -97,6 +97,32 @@ namespace GameFuseCSharp
         #endregion
 
 
+        #region errors
+        /// <summary>Sends your game's errors, exceptions and crashes to the Errors tab of your game on
+        /// GameFuse. Call once at start, on the main thread; it may be before SetUpGame finishes
+        /// (events wait until the game id and token are known). Catches uncaught exceptions, and logged
+        /// errors (Debug.LogError, asserts) unless captureLoggedErrors is false. release defaults to
+        /// Application.version. See https://docs.gamefuse.co/Errors/overview/</summary>
+        public static void CatchErrors(string release = null, bool captureLoggedErrors = true)
+        {
+            GameFuseErrorsUnity.CatchErrors(release, captureLoggedErrors);
+        }
+
+        /// <summary>Sends an exception you caught yourself to GameFuse (level "error"), with optional
+        /// extra details. Works without CatchErrors; needs SetUpGame.</summary>
+        public static void SendError(Exception exception, Dictionary<string, object> context = null)
+        {
+            GameFuseErrorsUnity.SendError(exception, context);
+        }
+
+        /// <summary>Sends an error message to GameFuse (level "error"), with optional extra details.
+        /// Works without CatchErrors; needs SetUpGame.</summary>
+        public static void SendError(string message, Dictionary<string, object> context = null)
+        {
+            GameFuseErrorsUnity.SendError(message, context);
+        }
+        #endregion
+
         #region request: set up applicaton
         public static void SetUpGame(string gameId, string token, Action<string, bool> callback = null, bool seedStore = false)
         {
