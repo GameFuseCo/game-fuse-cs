@@ -6,7 +6,7 @@ You need a free GameFuse account and a game on [gamefuse.co](https://gamefuse.co
 
 ## Install
 
-Needs Unity 2022.3 or newer.
+Needs Unity 6.3 LTS (6000.3) or newer.
 
 1. In Unity, open **Window > Package Manager**.
 2. Press **+** and choose **Add package from git URL**.
@@ -120,3 +120,7 @@ The multiplayer and error code is tested outside Unity, and the whole `Runtime` 
 cd com.gamefuse.sdk/Tests~/GameFuse.Multiplayer.Tests && dotnet test
 cd ../GameFuse.Unity.CompileCheck && dotnet build && dotnet build -p:WebGL=true
 ```
+
+## License
+
+MIT. Use it, change it, ship it, sell games with it; no permission needed. See [LICENSE](LICENSE). It comes as-is: GameFuse keeps it working with current engine versions as best it can, but a copy you download may fall behind newer engines or service changes over time.

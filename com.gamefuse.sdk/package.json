@@ -1,12 +1,14 @@
 {
   "name": "com.gamefuse.sdk",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "displayName": "GameFuse SDK",
   "description": "GameFuse SDK for Unity: sign up and sign in, store, credits, friends, groups, chat, leaderboards, game rounds, realtime multiplayer and error reports.",
-  "unity": "2022.3",
+  "unity": "6000.3",
   "unityRelease": "0f1",
   "documentationUrl": "https://docs.gamefuse.co",
   "changelogUrl": "https://github.com/GameFuseCo/game-fuse-cs/blob/main/com.gamefuse.sdk/CHANGELOG.md",
+  "licensesUrl": "https://github.com/GameFuseCo/game-fuse-cs/blob/main/com.gamefuse.sdk/LICENSE.md",
+  "license": "MIT",
   "dependencies": {
     "com.unity.nuget.newtonsoft-json": "3.2.1"
   },
