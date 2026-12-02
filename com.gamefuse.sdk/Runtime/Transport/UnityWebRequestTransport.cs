@@ -164,7 +164,7 @@ namespace GameFuse.Transport
                             if (retryCount < _maxRetryAttempts && HttpResponseHandler.ShouldRetry(statusCode))
                             {
                                 retryCount++;
-                                await Task.Delay(CalculateRetryDelay(retryCount), cancellationToken);
+                                await Wait(CalculateRetryDelay(retryCount), cancellationToken);
                                 continue;
                             }
 
@@ -223,7 +223,7 @@ namespace GameFuse.Transport
                     if (retryCount < _maxRetryAttempts)
                     {
                         retryCount++;
-                        await Task.Delay(CalculateRetryDelay(retryCount), cancellationToken);
+                        await Wait(CalculateRetryDelay(retryCount), cancellationToken);
                     }
                     else
                     {
@@ -293,6 +293,13 @@ namespace GameFuse.Transport
         /// </summary>
         /// <param name="retryCount">The current retry attempt.</param>
         /// <returns>The time to wait before the next retry.</returns>
+        // Task.Delay never finishes in WebGL builds (no threads, so its timer never fires).
+        // Awaitable runs on Unity's player loop, which works on every platform.
+        private static async Task Wait(TimeSpan delay, CancellationToken cancellationToken)
+        {
+            await Awaitable.WaitForSecondsAsync((float)delay.TotalSeconds, cancellationToken);
+        }
+
         private TimeSpan CalculateRetryDelay(int retryCount)
         {
             // Exponential backoff: 2^retry * 100ms + random jitter

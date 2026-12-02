@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - MIT license (`LICENSE.md`).
 
+### Fixed
+- WebGL: a request that got a 5xx answer hung forever, because Task.Delay never finishes in WebGL. Retries now wait with Unity's Awaitable.
+
 ## [2.0.0] - 2026-12-01
 
 One package now has everything. The async API (this file's 1.0.0) and the package that had realtime
