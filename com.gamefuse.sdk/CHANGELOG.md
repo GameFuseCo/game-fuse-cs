@@ -5,6 +5,11 @@ All notable changes to the GameFuse SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.2] - 2026-12-22
+
+### Fixed
+- iOS and tvOS: copies kept with `saveToDevice: true` were included in the player's iCloud backup. Each saved copy is now marked to stay out of the backup, as Apple asks for files an app can download again.
+
 ## [2.2.1] - 2026-12-22
 
 ### Fixed

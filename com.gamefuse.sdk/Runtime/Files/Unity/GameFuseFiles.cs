@@ -42,6 +42,9 @@ namespace GameFuse
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (saveToDevice) return KeptInBrowser(download);
 #endif
+#if (UNITY_IOS || UNITY_TVOS) && !UNITY_EDITOR
+            if (saveToDevice) return KeptOutOfBackup(download);
+#endif
             return download;
         }
 
@@ -55,6 +58,28 @@ namespace GameFuse
         {
             var file = await download;
             KeepInBrowser();
+            return file;
+        }
+#endif
+
+#if (UNITY_IOS || UNITY_TVOS) && !UNITY_EDITOR
+        // persistentDataPath is in the app's Documents folder, which iCloud backs up. Apple asks that
+        // files an app can download again are kept out of the backup, so each saved copy is marked.
+        private static async Task<GameFuseFile> KeptOutOfBackup(Task<GameFuseFile> download)
+        {
+            var file = await download;
+            try
+            {
+                if (!string.IsNullOrEmpty(file.LocalPath))
+                {
+#if UNITY_IOS
+                    UnityEngine.iOS.Device.SetNoBackupFlag(file.LocalPath);
+#else
+                    UnityEngine.tvOS.Device.SetNoBackupFlag(file.LocalPath);
+#endif
+                }
+            }
+            catch (Exception) { }
             return file;
         }
 #endif
