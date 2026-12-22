@@ -5,6 +5,17 @@ All notable changes to the GameFuse SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-22
+
+### Added
+- Game files: `GameFuseFiles.Download(path, saveToDevice)` downloads a file you uploaded on the Files tab of your game. It comes back in memory (`Bytes`); with `saveToDevice: true` a copy is also kept under `Application.persistentDataPath/GameFuseFiles` (`LocalPath`), downloaded again only when the file changed, and used when GameFuse cannot be reached (`FromDevice`).
+- `GameFuseFiles.IsOnDevice(path)`, `DeleteFromDevice(path)` and `ClearDevice()` for the copies on the device, and `GameFuseFiles.GetUrl(path)` for Unity loaders that take an address (textures, asset bundles, audio, video).
+- The game's file key is fetched for you with the Game ID and API key, and fetched again once when GameFuse refuses it (after you make a new key).
+- Tests of the game files code outside Unity (`Tests~/GameFuse.Multiplayer.Tests/FilesTests.cs`).
+
+### Fixed
+- Error reports said SDK version 2.0.0; they now say the package's version.
+
 ## [2.1.0] - 2026-12-01
 
 ### Changed

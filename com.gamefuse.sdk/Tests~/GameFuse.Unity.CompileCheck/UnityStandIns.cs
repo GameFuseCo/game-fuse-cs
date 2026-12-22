@@ -109,6 +109,18 @@ namespace UnityEngine
         public static float deltaTime { get { return 0f; } }
         public static float unscaledDeltaTime { get { return 0f; } }
     }
+    // Unity 6: something to await that finishes on Unity's player loop.
+    public class Awaitable
+    {
+        public static Awaitable WaitForSecondsAsync(float seconds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) { return new Awaitable(); }
+        public Awaiter GetAwaiter() { return default(Awaiter); }
+        public struct Awaiter : System.Runtime.CompilerServices.INotifyCompletion
+        {
+            public bool IsCompleted { get { return true; } }
+            public void OnCompleted(Action continuation) { }
+            public void GetResult() { }
+        }
+    }
     public static class JsonUtility
     {
         public static string ToJson(object obj) { return ""; }

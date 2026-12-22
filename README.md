@@ -104,6 +104,55 @@ GameFuseErrors.CatchErrors();
 
 Uncaught exceptions, `Debug.LogError` calls and desktop crashes then show up on your game's **Errors** tab. To send one yourself: `GameFuseErrors.SendError(exception)` or `GameFuseErrors.SendError("message")`. See [Catch Errors in Unity C#](https://docs.gamefuse.co/Errors/unity%20c%23/).
 
+## Game files
+
+Game files are big files your game downloads while it runs (map backgrounds, music, models), kept outside the build. You upload them in the **Files** tab of your game on the GameFuse dashboard or with `gamefuse files upload`; a game can only download them. They are not public: each game has a **file key**, and the SDK gets it for you with your Game ID and API key.
+
+`GameFuseFiles.Download` gives the file back in memory:
+
+```csharp
+using GameFuse;
+using UnityEngine;
+
+async void LoadBackground(string mapName)
+{
+    GameFuseFile file = await GameFuseFiles.Download("maps/" + mapName + ".png");
+
+    var texture = new Texture2D(2, 2);
+    texture.LoadImage(file.Bytes);   // PNG or JPG bytes become a texture
+    background.texture = texture;
+}
+```
+
+Pass `saveToDevice: true` to also keep a copy on the device (under `Application.persistentDataPath/GameFuseFiles`). The next call only asks GameFuse whether the file changed: if not, the copy is used and nothing is downloaded. The copy is also used when the player is offline.
+
+```csharp
+GameFuseFile music = await GameFuseFiles.Download("music/theme.ogg", saveToDevice: true);
+
+Debug.Log(music.LocalPath);    // where the copy is on the device
+Debug.Log(music.FromDevice);   // true when the copy was used and nothing was downloaded
+byte[] bytes = music.Bytes;    // still there; read from the copy when you ask for it
+
+GameFuseFiles.IsOnDevice("music/theme.ogg");        // true
+GameFuseFiles.DeleteFromDevice("music/theme.ogg");  // remove one copy
+GameFuseFiles.ClearDevice();                        // remove every copy of this game's files
+```
+
+Unity loaders that take an address (textures, asset bundles, audio clips, `VideoPlayer.url`) can use `GameFuseFiles.GetUrl`, which gives the file's address with the file key in it:
+
+```csharp
+using UnityEngine.Networking;
+
+string url = await GameFuseFiles.GetUrl("bundles/level1.bundle");
+using (var request = UnityWebRequestAssetBundle.GetAssetBundle(url))
+{
+    await request.SendWebRequest();
+    AssetBundle bundle = DownloadHandlerAssetBundle.GetContent(request);
+}
+```
+
+When something is wrong, `Download` throws a `GameFuseApiException` that says what in plain words: no file with that name (`GameFuseNotFoundException`), the file was taken offline, a download limit was reached (with how long to wait), or the Game ID and API key are missing or wrong. File names use `/` between folders; names with `..`, a backslash or a leading slash are refused. See [Loading Files in Your Game](https://docs.gamefuse.co/Game%20Files/loading%20files%20in%20your%20game/).
+
 ## Sample
 
 In the Package Manager, select **GameFuse SDK** and import **GameFuse Sample UI**. It has sign in, store, friends, groups, messages, leaderboards and game rounds panels.
@@ -114,7 +163,7 @@ Version 2.0 replaced the old callback API (`GameFuse.SetUpGame`, `GameFuse.SignI
 
 ## Tests
 
-The multiplayer and error code is tested outside Unity, and the whole `Runtime` folder is compile-checked against stand-ins of the Unity API:
+The multiplayer, error and game files code is tested outside Unity, and the whole `Runtime` folder is compile-checked against stand-ins of the Unity API:
 
 ```sh
 cd com.gamefuse.sdk/Tests~/GameFuse.Multiplayer.Tests && dotnet test

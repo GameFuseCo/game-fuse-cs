@@ -19,6 +19,7 @@ Full docs: https://docs.gamefuse.co/C%23%20Unity%203D/getting%20started/
 
 - Realtime multiplayer: `GameFuseMultiplayerUnity.Create()`, https://docs.gamefuse.co/Multiplayer/unity%20c%23%20client/
 - Error reports: `GameFuseErrors.CatchErrors()`, https://docs.gamefuse.co/Errors/unity%20c%23/
+- Game files (big files downloaded while the game runs): `GameFuseFiles.Download(path, saveToDevice)`, `GameFuseFiles.GetUrl(path)`, https://docs.gamefuse.co/Game%20Files/loading%20files%20in%20your%20game/
 
 ## Sample UI
 

@@ -1,8 +1,8 @@
 {
   "name": "com.gamefuse.sdk",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "displayName": "GameFuse SDK",
-  "description": "GameFuse SDK for Unity: sign up and sign in, store, credits, friends, groups, chat, leaderboards, game rounds, realtime multiplayer and error reports.",
+  "description": "GameFuse SDK for Unity: sign up and sign in, store, credits, friends, groups, chat, leaderboards, game rounds, realtime multiplayer, error reports and game files.",
   "unity": "6000.3",
   "unityRelease": "0f1",
   "documentationUrl": "https://docs.gamefuse.co",

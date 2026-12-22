@@ -127,7 +127,7 @@ namespace GameFuse.Tests
             Assert.Equal(true, e["handled"]);
             Assert.Equal(false, e["from_last_session"]);
             Assert.Equal("unity", e["platform"]);
-            Assert.Equal("game-fuse-cs 2.0.0", e["sdk"]);
+            Assert.Equal("game-fuse-cs " + GameFuseErrorReporter.SdkVersion, e["sdk"]);
             Assert.Equal("1.0.3", e["release"]);
             Assert.Equal("Windows 11", e["os"]);
             Assert.Equal("PC", e["device"]);
