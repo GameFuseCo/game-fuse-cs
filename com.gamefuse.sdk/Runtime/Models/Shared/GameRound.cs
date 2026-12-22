@@ -1,4 +1,7 @@
+using GameFuse.Transport;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System;
 using System.Collections.Generic;
 
 namespace GameFuse.Models.Shared
@@ -52,13 +55,14 @@ namespace GameFuse.Models.Shared
         /// <summary>
         /// The score achieved in the game round.
         /// </summary>
-        [JsonProperty("score")]
+        [JsonProperty("score", NullValueHandling = NullValueHandling.Ignore)]
         public double Score { get; internal set; }
 
         /// <summary>
-        /// The place finished in the game round.
+        /// The place finished in the game round. 0 means the round has no place
+        /// (none was given when it was saved).
         /// </summary>
-        [JsonProperty("place")]
+        [JsonProperty("place", NullValueHandling = NullValueHandling.Ignore)]
         public int Place { get; internal set; }
 
         /// <summary>
@@ -74,15 +78,15 @@ namespace GameFuse.Models.Shared
         public int? MultiplayerGameRoundId { get; internal set; }
 
         /// <summary>
-        /// Additional metadata related to the game round.
+        /// Additional metadata related to the game round. Empty when the round has none.
         /// </summary>
-        [JsonProperty("metadata")]
+        [JsonProperty("metadata", NullValueHandling = NullValueHandling.Ignore)]
         public Dictionary<string, object> Metadata { get; internal set; }
 
         /// <summary>
         /// Rankings of all participants in a multiplayer game round, if applicable.
         /// </summary>
-        [JsonProperty("rankings")]
+        [JsonProperty("rankings", NullValueHandling = NullValueHandling.Ignore)]
         public List<RankingEntry> Rankings { get; internal set; }
 
         /// <summary>
@@ -134,15 +138,16 @@ namespace GameFuse.Models.Shared
         public int Id { get; internal set; }
         
         /// <summary>
-        /// The place finished in the game round.
+        /// The place finished in the game round. 0 means the round has no place
+        /// (none was given when it was saved).
         /// </summary>
-        [JsonProperty("place")]
+        [JsonProperty("place", NullValueHandling = NullValueHandling.Ignore)]
         public int Place { get; internal set; }
 
         /// <summary>
         /// The score achieved in the game round.
         /// </summary>
-        [JsonProperty("score")]
+        [JsonProperty("score", NullValueHandling = NullValueHandling.Ignore)]
         public double Score { get; internal set; }
 
         /// <summary>
@@ -280,6 +285,16 @@ namespace GameFuse.Models.Shared
         public string CustomData { get; internal set; }
 
         /// <summary>
+        /// CustomData as a dictionary, read the same way as LeaderboardEntryModel.MetadataDictionary.
+        /// Empty when there is none or it is not a JSON object.
+        /// </summary>
+        [JsonIgnore]
+        public IReadOnlyDictionary<string, object> CustomDataDictionary
+        {
+            get { return MetadataReader.ToDictionary(CustomData); }
+        }
+
+        /// <summary>
         /// When the leaderboard entry was created.
         /// </summary>
         [JsonProperty("created_at")]
@@ -342,10 +357,24 @@ namespace GameFuse.Models.Shared
         public int GameUserId { get; internal set; }
 
         /// <summary>
-        /// Additional metadata related to the leaderboard entry.
+        /// Additional metadata related to the leaderboard entry, as the server sent it: usually JSON
+        /// text. Use MetadataDictionary to read it.
         /// </summary>
         [JsonProperty("metadata")]
         public object Metadata { get; internal set; }
+
+        /// <summary>
+        /// The entry's extra data as a dictionary, whichever way it was saved: as an object, as JSON
+        /// text (entries saved by this package), or as JSON text wrapped as text again (older entries
+        /// saved by the JavaScript library). Empty when the entry has none. Whole numbers come as
+        /// long, other numbers as double, nested objects as Dictionary&lt;string, object&gt; and lists
+        /// as List&lt;object&gt;.
+        /// </summary>
+        [JsonIgnore]
+        public IReadOnlyDictionary<string, object> MetadataDictionary
+        {
+            get { return MetadataReader.ToDictionary(Metadata); }
+        }
 
         /// <summary>
         /// When the leaderboard entry was created.
@@ -371,6 +400,118 @@ namespace GameFuse.Models.Shared
         public LeaderboardEntriesResponse()
         {
             LeaderboardEntries = new List<LeaderboardEntryModel>();
+        }
+    }
+
+    /// <summary>
+    /// Reads extra data ("metadata") into a dictionary whichever way the server sent it.
+    /// </summary>
+    internal static class MetadataReader
+    {
+        // JSON text wrapped as text again and again is unwrapped at most this many times.
+        private const int MaxUnwraps = 5;
+
+        /// <summary>
+        /// A dictionary from an object, JSON text, or JSON text wrapped as text more than once.
+        /// Never null: empty when there is nothing, or what is there is not a JSON object.
+        /// </summary>
+        public static Dictionary<string, object> ToDictionary(object metadata)
+        {
+            try
+            {
+                JToken token = Unwrap(metadata);
+                if (token != null && token.Type == JTokenType.Object)
+                {
+                    return (Dictionary<string, object>)ToPlain(token);
+                }
+            }
+            catch (Exception)
+            {
+                // Not readable as an object: the same as none.
+            }
+            return new Dictionary<string, object>();
+        }
+
+        private static JToken Unwrap(object metadata)
+        {
+            if (metadata == null) return null;
+
+            JToken token = metadata as JToken;
+            if (token == null)
+            {
+                string text = metadata as string;
+                token = text != null ? new JValue(text) : JToken.FromObject(metadata);
+            }
+
+            for (int i = 0; i < MaxUnwraps && token != null && token.Type == JTokenType.String; i++)
+            {
+                string text = ((string)token).Trim();
+                if (text.Length == 0) return null;
+                token = GameFuseJson.Parse(text);
+            }
+            return token;
+        }
+
+        private static object ToPlain(JToken token)
+        {
+            switch (token.Type)
+            {
+                case JTokenType.Object:
+                    var dictionary = new Dictionary<string, object>();
+                    foreach (JProperty property in ((JObject)token).Properties())
+                    {
+                        dictionary[property.Name] = ToPlain(property.Value);
+                    }
+                    return dictionary;
+                case JTokenType.Array:
+                    var list = new List<object>();
+                    foreach (JToken item in token)
+                    {
+                        list.Add(ToPlain(item));
+                    }
+                    return list;
+                case JTokenType.Null:
+                case JTokenType.Undefined:
+                    return null;
+                default:
+                    var value = token as JValue;
+                    return value != null ? value.Value : token.ToString();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads a "metadata" value into Dictionary&lt;string, object&gt; when the server sends an object,
+    /// and also when it sends JSON text or nothing. Values are read the way Newtonsoft reads them
+    /// into a dictionary of objects, so an object the server sends reads exactly as before.
+    /// It is one of GameFuseJson.ReadSettings' converters (made there in code, not named in an
+    /// attribute, so code stripping in a build cannot remove it).
+    /// </summary>
+    internal class MetadataDictionaryConverter : JsonConverter
+    {
+        public override bool CanWrite { get { return false; } }
+
+        public override bool CanConvert(Type objectType)
+        {
+            return objectType == typeof(Dictionary<string, object>);
+        }
+
+        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
+        {
+            if (reader.TokenType == JsonToken.Null) return new Dictionary<string, object>();
+
+            JToken token = JToken.Load(reader);
+            if (token.Type == JTokenType.Object)
+            {
+                return token.ToObject<Dictionary<string, object>>();
+            }
+            // JSON text (or anything else): read what can be read, else empty.
+            return MetadataReader.ToDictionary(token);
+        }
+
+        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+        {
+            throw new NotSupportedException();
         }
     }
 }

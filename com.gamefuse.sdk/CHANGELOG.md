@@ -5,6 +5,28 @@ All notable changes to the GameFuse SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-22
+
+### Added
+- `GameFuseGame.GetAsync()` gives the game's ID, name, description and game variables, and `GameFuseGame.GetVariablesAsync()` gives the game variables by key. Both use the Game ID and API key from `GameFuseSettings` and work before anyone signs in.
+- `GetLeaderboardEntriesAsync(leaderboardName, limit, onePerUser)` reads a leaderboard without asking for the game's ID again, with the choice of one entry per player.
+- `GetCurrentUserGameRoundsAsync(gameType, ...)` and `GetGameRoundsForUserAsync(userId, gameType, ...)` give only the rounds of one game type.
+- `LeaderboardEntryModel.MetadataDictionary` gives a leaderboard entry's extra data as a dictionary, whichever way it was saved: as an object, as JSON text (this package), or as JSON text wrapped as text again (older entries saved by the JavaScript library).
+- Groups: `JoinGroupAsync` and `LeaveGroupAsync`, and `InviteUserToGroupAsync` (by user ID or username), `AcceptGroupInviteAsync`, `DeclineGroupInviteAsync`, `CancelGroupConnectionAsync`, `RemoveGroupMemberAsync`, `MakeGroupAdminAsync`, `UpdateGroupAsync`, `DeleteGroupAsync` and `SearchGroupsAsync`. `MyGroupInvite` now has the invite's `Id` and `Status`.
+- `GameFuseApiException.ResponseBody` holds the answer GameFuse sent, as it came.
+- Tests of reading answers, error texts and when a request is sent again, outside Unity (`Tests~/GameFuse.Multiplayer.Tests/ApiTests.cs`).
+
+### Fixed
+- A game round saved with no place could not be read: `CreateGameRoundAsync` with no `place` threw, and one such round made `GetCurrentUserGameRoundsAsync` throw for that player. `Place` is now 0 for a round with no place. The same goes for any other number or yes/no value GameFuse sends as empty.
+- A call whose answer could not be read was sent again up to three more times, so one `CreateGameRoundAsync` could save four rounds. A request is no longer sent again once GameFuse has answered it. Calls that change something (POST, PUT, PATCH, DELETE) are sent again only when the request never reached GameFuse; calls that read (GET) are still sent again after a 5xx answer or no answer.
+- A failed call said only `Request failed with status: UnprocessableEntity`. The exception's message is now the text GameFuse sent, for example `The user with duneunreal does not exist for this game` or `Invalid email or password`.
+- `Chat.GroupId` was always empty. It is now the group's ID for a group's chat.
+- Game round extra data saved as text (by another library) no longer stops the round from being read.
+
+### Changed
+- Every group call says in one line what it is for. The second set of group calls in `GameFuseUser.Groups.cs` was commented-out code that asked for addresses GameFuse does not have; it is replaced by the working calls listed above.
+- The package no longer writes the player's sign-in token to the Unity log on every request.
+
 ## [2.2.2] - 2026-12-22
 
 ### Fixed

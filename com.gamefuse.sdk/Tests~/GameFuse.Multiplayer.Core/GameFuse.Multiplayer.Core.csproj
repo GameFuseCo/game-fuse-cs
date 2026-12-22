@@ -6,6 +6,9 @@
     (Runtime/Files, with the exception types it throws) are compiled here too.
     The Unity-only layers (Runtime/Multiplayer/Unity, Runtime/Errors/Unity, Runtime/Files/Unity) are left out here;
     GameFuse.Unity.CompileCheck compiles those, with the rest of Runtime, against stand-ins of Unity.
+    The plain C# part of the API calls is compiled here as well, with the real Newtonsoft.Json: the
+    models (Runtime/Models/Shared) and the rules for reading an answer and for sending a request
+    again (Runtime/Transport/ApiResponse.cs and ApiRequestRunner.cs).
   -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
@@ -20,6 +23,10 @@
     <Compile Include="../../Runtime/Errors/*.cs" Link="Errors/%(Filename)%(Extension)" />
     <Compile Include="../../Runtime/Files/*.cs" Link="Files/%(Filename)%(Extension)" />
     <Compile Include="../../Runtime/Exceptions/*.cs" Link="Exceptions/%(Filename)%(Extension)" />
+    <Compile Include="../../Runtime/Models/Shared/*.cs" Link="Models/Shared/%(Filename)%(Extension)" />
+    <Compile Include="../../Runtime/Transport/ApiResponse.cs" Link="Transport/ApiResponse.cs" />
+    <Compile Include="../../Runtime/Transport/ApiRequestRunner.cs" Link="Transport/ApiRequestRunner.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <InternalsVisibleTo Include="GameFuse.Multiplayer.Tests" />
   </ItemGroup>
 </Project>

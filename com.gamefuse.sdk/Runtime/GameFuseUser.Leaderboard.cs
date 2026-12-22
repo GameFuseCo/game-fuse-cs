@@ -52,7 +52,8 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Gets leaderboard entries for a specific leaderboard name.
+        /// Gets leaderboard entries for a specific leaderboard name, every entry of every player.
+        /// GetLeaderboardEntriesAsync(leaderboardName, limit, onePerUser) does the same without asking for the game's ID.
         /// </summary>
         /// <param name="gameId">The ID of the game.</param>
         /// <param name="leaderboardName">Name of the leaderboard within the game.</param>
@@ -70,6 +71,36 @@ namespace GameFuse
                 gameId,
                 leaderboardName,
                 limit,
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets the top entries of a leaderboard of this game. The game's ID comes from GameFuseSettings.
+        /// </summary>
+        /// <param name="leaderboardName">Name of the leaderboard within the game.</param>
+        /// <param name="limit">Limit the number of results. Must be >= 1.</param>
+        /// <param name="onePerUser">True gives only each player's best entry; false gives every entry.</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A list of leaderboard entries, best score first.</returns>
+        public Task<LeaderboardEntriesResponse> GetLeaderboardEntriesAsync(
+            string leaderboardName,
+            int limit,
+            bool onePerUser = false,
+            CancellationToken cancellationToken = default)
+        {
+            EnsureAuthenticated();
+
+            string gameIdText = GameFuseSettings.Settings?.GameId;
+            if (!int.TryParse(gameIdText, out int gameId) || gameId <= 0)
+            {
+                throw new InvalidOperationException("GameFuseSettings holds no Game ID. Set it in the GameFuseSettings asset or with GameFuseSettings.Configure(gameId, gameApiKey), or call GetLeaderboardEntriesAsync(gameId, leaderboardName, limit).");
+            }
+
+            return _leaderboardService.GetLeaderboardEntriesAsync(
+                gameId,
+                leaderboardName,
+                limit,
+                onePerUser,
                 cancellationToken);
         }
 

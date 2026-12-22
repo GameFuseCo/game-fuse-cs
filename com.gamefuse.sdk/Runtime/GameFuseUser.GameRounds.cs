@@ -136,6 +136,45 @@ namespace GameFuse
         }
 
         /// <summary>
+        /// Gets the current user's game rounds of one game type, newest first.
+        /// </summary>
+        /// <param name="gameType">Only rounds whose game type contains this text (upper and lower case count as the same). Null or empty gives every round.</param>
+        /// <param name="page">Page number for pagination (starts at 1).</param>
+        /// <param name="perPage">Number of items per page (max 100).</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A list of game rounds.</returns>
+        public Task<IReadOnlyList<GameRound>> GetCurrentUserGameRoundsAsync(
+            string gameType,
+            int page = 1,
+            int perPage = 100,
+            CancellationToken cancellationToken = default)
+        {
+            EnsureAuthenticated();
+            return _gameRoundService.GetGameRoundsForUserAsync(Id, gameType, page, perPage, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets another user's game rounds of one game type, newest first.
+        /// </summary>
+        /// <param name="userId">The ID of the user to get game rounds for.</param>
+        /// <param name="gameType">Only rounds whose game type contains this text (upper and lower case count as the same). Null or empty gives every round.</param>
+        /// <param name="page">Page number for pagination (starts at 1).</param>
+        /// <param name="perPage">Number of items per page (max 100).</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A list of game rounds.</returns>
+        public Task<IReadOnlyList<GameRound>> GetGameRoundsForUserAsync(
+            int userId,
+            string gameType,
+            int page = 1,
+            int perPage = 100,
+            CancellationToken cancellationToken = default)
+        {
+            EnsureAuthenticated();
+            if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId), "User ID must be positive.");
+            return _gameRoundService.GetGameRoundsForUserAsync(userId, gameType, page, perPage, cancellationToken);
+        }
+
+        /// <summary>
         /// Updates a game round.
         /// </summary>
         /// <param name="gameRoundId">The ID of the game round to update.</param>

@@ -360,6 +360,18 @@ namespace GameFuse.Models.Shared
     public class MyGroupInvite
     {
         /// <summary>
+        /// The invite's ID: give it to AcceptGroupInviteAsync or DeclineGroupInviteAsync.
+        /// </summary>
+        [JsonProperty("id")]
+        public int Id { get; set; }
+
+        /// <summary>
+        /// The invite's status (for example "pending").
+        /// </summary>
+        [JsonProperty("status")]
+        public string Status { get; set; }
+
+        /// <summary>
         /// The user who was invited.
         /// </summary>
         [JsonProperty("user")]

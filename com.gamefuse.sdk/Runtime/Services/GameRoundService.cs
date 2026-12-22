@@ -99,21 +99,43 @@ namespace GameFuse.Services
         /// Note that multiplayer game rounds retrieved in bulk will not have rankings attached.
         /// To retrieve rankings, use GetGameRoundAsync to fetch individual game rounds.
         /// </remarks>
-        public async Task<IReadOnlyList<GameRound>> GetGameRoundsForUserAsync(
+        public Task<IReadOnlyList<GameRound>> GetGameRoundsForUserAsync(
             int userId, 
             int page = 1, 
             int perPage = 100, 
             CancellationToken cancellationToken = default)
         {
+            return GetGameRoundsForUserAsync(userId, null, page, perPage, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets a user's game rounds of one game type, newest first.
+        /// </summary>
+        /// <param name="userId">The ID of the user to get game rounds for.</param>
+        /// <param name="gameType">Only rounds whose game type contains this text (upper and lower case count as the same). Null or empty gives every round.</param>
+        /// <param name="page">Page number for pagination (starts at 1).</param>
+        /// <param name="perPage">Number of items per page (max 100).</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A list of game rounds.</returns>
+        public async Task<IReadOnlyList<GameRound>> GetGameRoundsForUserAsync(
+            int userId,
+            string gameType,
+            int page = 1,
+            int perPage = 100,
+            CancellationToken cancellationToken = default)
+        {
             if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId), "User ID must be positive.");
             if (page <= 0) throw new ArgumentOutOfRangeException(nameof(page), "Page number must be positive.");
             if (perPage <= 0 || perPage > 100) throw new ArgumentOutOfRangeException(nameof(perPage), "Per page must be between 1 and 100.");
-            
-            var response = await _transport.GetAsync<GameRoundListResponse>(
-                $"game_rounds?user_id={userId}&page={page}&per_page={perPage}", 
-                null, 
-                cancellationToken);
-            return response.GameRounds?.AsReadOnly() ?? new List<GameRound>().AsReadOnly();
+
+            string path = $"game_rounds?user_id={userId}&page={page}&per_page={perPage}";
+            if (!string.IsNullOrEmpty(gameType))
+            {
+                path += $"&game_type={Uri.EscapeDataString(gameType)}";
+            }
+
+            var response = await _transport.GetAsync<GameRoundListResponse>(path, null, cancellationToken);
+            return response?.GameRounds?.AsReadOnly() ?? new List<GameRound>().AsReadOnly();
         }
 
         /// <summary>

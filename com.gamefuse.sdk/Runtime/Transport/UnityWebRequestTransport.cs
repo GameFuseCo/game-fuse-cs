@@ -114,122 +114,66 @@ namespace GameFuse.Transport
         /// <param name="headers">Headers to include in the request.</param>
         /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
         /// <returns>A task representing the asynchronous operation, containing the deserialized response.</returns>
-        private async Task<TResponse> SendRequestAsync<TResponse>(string method, string path, object body = null, Dictionary<string, string> headers = null, CancellationToken cancellationToken = default)
+        private Task<TResponse> SendRequestAsync<TResponse>(string method, string path, object body = null, Dictionary<string, string> headers = null, CancellationToken cancellationToken = default)
         {
-            int retryCount = 0;
-            TimeSpan retryDelay = TimeSpan.FromSeconds(1);
-
-            while (true)
+            // When to send a request again is decided in ApiRequestRunner (tested outside Unity):
+            // an answer that cannot be read is never sent again, and only GET is sent again after
+            // a 5xx answer or no answer.
+            Func<string, TResponse> read = null;
+            if (typeof(TResponse) == typeof(EmptyResponse))
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                read = _ => (TResponse)(object)new EmptyResponse();
+            }
 
-                try
+            return ApiRequestRunner.RunAsync<TResponse>(
+                method,
+                () => SendOnceAsync(method, path, body, headers, cancellationToken),
+                retryCount => Wait(CalculateRetryDelay(retryCount), cancellationToken),
+                _maxRetryAttempts,
+                read,
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// Sends the request one time and gives back what came, without reading it.
+        /// </summary>
+        private async Task<ApiRawResponse> SendOnceAsync(string method, string path, object body, Dictionary<string, string> headers, CancellationToken cancellationToken)
+        {
+            using (UnityWebRequest request = CreateRequest(method, path, body, headers))
+            {
+                // Set timeout
+                request.timeout = _requestTimeoutSeconds;
+
+                // Send the request
+                UnityWebRequestAsyncOperation operation = request.SendWebRequest();
+
+                // Wait for the request to complete
+                while (!operation.isDone)
                 {
-                    using (UnityWebRequest request = CreateRequest(method, path, body, headers))
+                    if (cancellationToken.IsCancellationRequested)
                     {
-                        // Set timeout
-                        request.timeout = _requestTimeoutSeconds;
-
-                        // Send the request
-                        UnityWebRequestAsyncOperation operation = request.SendWebRequest();
-
-                        // Wait for the request to complete
-                        while (!operation.isDone)
-                        {
-                            if (cancellationToken.IsCancellationRequested)
-                            {
-                                request.Abort();
-                                cancellationToken.ThrowIfCancellationRequested();
-                            }
-                            await Task.Yield();
-                        }
-
-                        /*
-                        Debug.Log($"[Transport DEBUG] Path: {path}, Method: {method}, Status: {request.responseCode}");
-                        string responseJsonForDebug = request.downloadHandler.text;
-                        Debug.Log($"[Transport DEBUG] Raw Response JSON for {path}: {responseJsonForDebug}");*/
-
-                        // Check for network error
-                        if (request.result == UnityWebRequest.Result.ConnectionError)
-                        {
-                            throw new GameFuseApiException($"Network error: {request.error}", HttpStatusCode.ServiceUnavailable);
-                        }
-
-                        // Get status code and check if we should retry
-                        HttpStatusCode statusCode = (HttpStatusCode)request.responseCode;
-
-                        if (!HttpResponseHandler.IsSuccessStatusCode(statusCode))
-                        {
-                            // Check if we should retry
-                            if (retryCount < _maxRetryAttempts && HttpResponseHandler.ShouldRetry(statusCode))
-                            {
-                                retryCount++;
-                                await Wait(CalculateRetryDelay(retryCount), cancellationToken);
-                                continue;
-                            }
-
-                            // Try to parse error response
-                            string errorJson = request.downloadHandler.text;
-                            ApiErrorResponse errorResponse = null;
-
-                            try
-                            {
-                                errorResponse = JsonConvert.DeserializeObject<ApiErrorResponse>(errorJson);
-                            }
-                            catch (Exception)
-                            {
-                                // Ignore deserialization errors for error responses
-                            }
-
-                            string errorMessage = errorResponse?.ToUserFriendlyMessage() ?? $"Request failed with status: {statusCode}";
-
-                            switch (statusCode)
-                            {
-                                case HttpStatusCode.Unauthorized:
-                                    throw new GameFuseNotAuthenticatedException();
-                                case HttpStatusCode.Forbidden:
-                                    throw new GameFuseForbiddenException(errorMessage);
-                                case HttpStatusCode.NotFound:
-                                    throw new GameFuseNotFoundException(errorMessage);
-                                default:
-                                    throw new GameFuseApiException(errorMessage, statusCode, errorResponse?.Code);
-                            }
-                        }
-
-                        // Parse response
-                        string responseJson = request.downloadHandler.text;
-
-                        if (typeof(TResponse) == typeof(EmptyResponse))
-                        {
-                            return (TResponse)(object)new EmptyResponse();
-                        }
-                        
-                        return JsonConvert.DeserializeObject<TResponse>(responseJson);
+                        request.Abort();
+                        cancellationToken.ThrowIfCancellationRequested();
                     }
+                    await Task.Yield();
                 }
-                catch (GameFuseApiException)
+
+                // No answer came back
+                if (request.result == UnityWebRequest.Result.ConnectionError)
                 {
-                    // Rethrow API exceptions
-                    throw;
-                }
-                catch (OperationCanceledException)
-                {
-                    // Rethrow cancellation exceptions
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    // For other exceptions, retry if we haven't reached the limit
-                    if (retryCount < _maxRetryAttempts)
+                    return new ApiRawResponse
                     {
-                        retryCount++;
-                        await Wait(CalculateRetryDelay(retryCount), cancellationToken);
-                    }
-                    else
-                    {
-                        throw new GameFuseApiException($"Request failed after {_maxRetryAttempts} attempts: {ex.Message}", ex);
-                    }
+                        NoResponse = true,
+                        NeverSent = ApiRequestRunner.IsCertainNothingWasSent(request.error),
+                        Error = request.error
+                    };
                 }
+
+                return new ApiRawResponse
+                {
+                    StatusCode = request.responseCode,
+                    Body = request.downloadHandler != null ? request.downloadHandler.text : null
+                };
             }
         }
 
@@ -269,7 +213,6 @@ namespace GameFuse.Transport
                 {
                     foreach (var header in authHeaders)
                     {
-                        Debug.Log($"Set request header {header.Key} : {header.Value}");
                         request.SetRequestHeader(header.Key, header.Value);
                     }
                 }

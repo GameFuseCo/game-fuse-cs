@@ -5,7 +5,8 @@ namespace GameFuse.Exceptions
 {
     /// <summary>
     /// Exception thrown when a GameFuse API request fails.
-    /// Contains information about the HTTP status code and API error details.
+    /// Message is the error text GameFuse sent (for example "Invalid email or password"), StatusCode
+    /// is the HTTP status code and ResponseBody is the answer exactly as it came.
     /// </summary>
     public class GameFuseApiException : Exception
     {
@@ -18,6 +19,12 @@ namespace GameFuse.Exceptions
         /// The error code returned by the API, if available.
         /// </summary>
         public string ApiErrorCode { get; }
+
+        /// <summary>
+        /// The answer GameFuse sent, exactly as it came (plain text or JSON). Null when there was no answer.
+        /// Message already holds the readable error text taken from it.
+        /// </summary>
+        public string ResponseBody { get; internal set; }
 
         /// <summary>
         /// Creates a new instance of GameFuseApiException.
@@ -78,6 +85,16 @@ namespace GameFuse.Exceptions
         /// </summary>
         public GameFuseNotAuthenticatedException()
             : base("User is not authenticated. Please sign in first.", HttpStatusCode.Unauthorized)
+        {
+        }
+
+        /// <summary>
+        /// Creates a new instance of GameFuseNotAuthenticatedException with the server's error text
+        /// (for example "Invalid email or password").
+        /// </summary>
+        /// <param name="message">The error message.</param>
+        public GameFuseNotAuthenticatedException(string message)
+            : base(string.IsNullOrEmpty(message) ? "User is not authenticated. Please sign in first." : message, HttpStatusCode.Unauthorized)
         {
         }
     }

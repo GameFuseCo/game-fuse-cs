@@ -61,7 +61,7 @@ namespace GameFuse.Services
             {
                 if (ex.StatusCode == HttpStatusCode.NotFound)
                 {
-                    throw new GameFuseApiException("Failed to sign up. Game ID or Game API Key might be wrong.", ex.StatusCode, ex.ApiErrorCode);
+                    throw new GameFuseApiException("Failed to sign up. Game ID or Game API Key might be wrong.", ex.StatusCode, ex, ex.ApiErrorCode) { ResponseBody = ex.ResponseBody };
                 }
                 throw;
             }
@@ -99,11 +99,11 @@ namespace GameFuse.Services
             {
                 if (ex.StatusCode == HttpStatusCode.NotFound)
                 {
-                    throw new GameFuseApiException("User not found or incorrect password.", ex.StatusCode, ex.ApiErrorCode);
+                    throw new GameFuseApiException("User not found or incorrect password.", ex.StatusCode, ex, ex.ApiErrorCode) { ResponseBody = ex.ResponseBody };
                 }
                 if (ex.StatusCode == HttpStatusCode.PaymentRequired)
                 {
-                    throw new GameFuseApiException("Game is disabled. Check the GameFuse dashboard.", ex.StatusCode, ex.ApiErrorCode);
+                    throw new GameFuseApiException("Game is disabled. Check the GameFuse dashboard.", ex.StatusCode, ex, ex.ApiErrorCode) { ResponseBody = ex.ResponseBody };
                 }
                 throw;
             }

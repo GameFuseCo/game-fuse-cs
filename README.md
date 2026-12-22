@@ -65,9 +65,21 @@ public class Hello : MonoBehaviour
 }
 ```
 
-The signed-in player is also in `GameFuseUser.CurrentUser`. Every call is `async` and throws on failure (`GameFuseApiException` when GameFuse refuses the request).
+The signed-in player is also in `GameFuseUser.CurrentUser`. Every call is `async` and throws on failure (`GameFuseApiException` when GameFuse refuses the request). The exception's `Message` is the text GameFuse sent (for example `Invalid email or password`), `StatusCode` is the HTTP status and `ResponseBody` is the answer as it came.
 
 Store, friends, groups, chat and game rounds are methods on `GameFuseUser` too. See the [class methods page](https://docs.gamefuse.co/C%23%20Unity%203D/class%20methods/).
+
+## Your game's name and game variables
+
+No player has to be signed in for these:
+
+```csharp
+using GameFuse;
+
+var game = await GameFuseGame.GetAsync();               // game.Id, game.Name, game.Description, game.Variables
+var variables = await GameFuseGame.GetVariablesAsync(); // the keys and values from the Game Variables tab
+Debug.Log(game.Name + ": " + variables.Count + " game variables");
+```
 
 ## Realtime multiplayer
 
@@ -163,7 +175,7 @@ Version 2.0 replaced the old callback API (`GameFuse.SetUpGame`, `GameFuse.SignI
 
 ## Tests
 
-The multiplayer, error and game files code is tested outside Unity, and the whole `Runtime` folder is compile-checked against stand-ins of the Unity API:
+The multiplayer, error and game files code, the models and the rules for sending a request again are tested outside Unity, and the whole `Runtime` folder is compile-checked against stand-ins of the Unity API:
 
 ```sh
 cd com.gamefuse.sdk/Tests~/GameFuse.Multiplayer.Tests && dotnet test

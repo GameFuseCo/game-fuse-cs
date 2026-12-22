@@ -87,7 +87,7 @@ namespace GameFuse.Models.Shared
         public int CreatorId { get; set; }
 
         /// <summary>
-        /// The type of entity that created the chat (e.g., "User").
+        /// The type of entity that created the chat: "Group" for a group's chat (CreatorId is then the group's ID), else "User".
         /// </summary>
         [JsonProperty("creator_type")]
         public string CreatorType { get; set; }
@@ -111,10 +111,22 @@ namespace GameFuse.Models.Shared
         public ChatType ChatType { get; internal set; }
 
         /// <summary>
-        /// The ID of the group, if this is a group chat.
+        /// The ID of the group, if this is a group's chat; otherwise null. It is the server's
+        /// "group_id" when the server sends one, else CreatorId when CreatorType is "Group".
         /// </summary>
         [JsonProperty("group_id", NullValueHandling = NullValueHandling.Ignore)]
-        public int? GroupId { get; set; }
+        public int? GroupId
+        {
+            get
+            {
+                if (_groupId.HasValue) return _groupId;
+                if (CreatorId > 0 && string.Equals(CreatorType, "Group", System.StringComparison.OrdinalIgnoreCase)) return CreatorId;
+                return null;
+            }
+            set { _groupId = value; }
+        }
+
+        private int? _groupId;
 
         /// <summary>
         /// Creates a new Chat instance with empty collections.

@@ -94,11 +94,37 @@ namespace GameFuse.Services
             int limit,
             CancellationToken cancellationToken = default)
         {
+            return GetLeaderboardEntriesAsync(gameId, leaderboardName, limit, null, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets the top entries of a leaderboard, with the choice of one entry per player.
+        /// </summary>
+        /// <param name="gameId">The ID of the game.</param>
+        /// <param name="leaderboardName">Name of the leaderboard within the game.</param>
+        /// <param name="limit">Limit the number of results. Must be >= 1.</param>
+        /// <param name="onePerUser">True gives only each player's best entry. Null leaves the choice out of the request (all entries).</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A list of leaderboard entries.</returns>
+        public Task<LeaderboardEntriesResponse> GetLeaderboardEntriesAsync(
+            int gameId,
+            string leaderboardName,
+            int limit,
+            bool? onePerUser,
+            CancellationToken cancellationToken = default)
+        {
             if (gameId <= 0) throw new ArgumentOutOfRangeException(nameof(gameId), "Game ID must be positive.");
             if (string.IsNullOrEmpty(leaderboardName)) throw new ArgumentException("Leaderboard name cannot be null or empty.", nameof(leaderboardName));
             if (limit <= 0) throw new ArgumentOutOfRangeException(nameof(limit), "Limit must be positive.");
-            
-            return _transport.GetAsync<LeaderboardEntriesResponse>($"games/{gameId}/leaderboard_entries?leaderboard_name={Uri.EscapeDataString(leaderboardName)}&limit={limit}", null, cancellationToken);
+
+            var queryParams = $"leaderboard_name={Uri.EscapeDataString(leaderboardName)}&limit={limit}";
+            if (onePerUser.HasValue)
+            {
+                // The same text GetUserLeaderboardEntriesAsync sends: "true" or "false".
+                queryParams += $"&one_per_user={onePerUser.Value.ToString().ToLower()}";
+            }
+
+            return _transport.GetAsync<LeaderboardEntriesResponse>($"games/{gameId}/leaderboard_entries?{queryParams}", null, cancellationToken);
         }
 
         /// <summary>

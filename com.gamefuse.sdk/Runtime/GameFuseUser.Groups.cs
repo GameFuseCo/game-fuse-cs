@@ -10,7 +10,7 @@ namespace GameFuse
     {
 
         /// <summary>
-        /// Creates a new group with this user as the admin.
+        /// Makes a new group; this user becomes its admin and first member.
         /// </summary>
         /// <param name="payload">The details for the group to be created.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -23,8 +23,7 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Fetches a list of all available groups (summary view).
-        /// Requires the user to be authenticated.
+        /// Lists the game's groups this user can see: the searchable ones and the ones this user is connected to (name, settings and member count each).
         /// </summary>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
         /// <returns>A read-only list of group summaries.</returns>
@@ -44,8 +43,7 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Fetches the full details for a specific group by its ID.
-        /// Requires the user to be authenticated.
+        /// Gets one group in full: its settings, members and admins (and, for an admin, its join requests and invites).
         /// </summary>
         /// <param name="groupId">The ID of the group to fetch.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -63,7 +61,7 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Sends a request for this authenticated user to connect to (join or request to join) a specific group.
+        /// Joins a group or asks to join it; the same as JoinGroupAsync, which is the clearer name.
         /// </summary>
         /// <param name="groupId">The ID of the group to connect to.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -82,7 +80,7 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Accepts a pending group membership request. This user (admin) performs the action.
+        /// Accepts another player's request to join a group. This user must be an admin of the group.
         /// </summary>
         /// <param name="groupConnectionId">The ID of the group_connection (join request) to accept.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -96,7 +94,7 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Declines a pending group membership request. This user (admin) performs the action.
+        /// Declines another player's request to join a group. This user must be an admin of the group.
         /// </summary>
         /// <param name="groupConnectionId">The ID of the group_connection (join request) to decline.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -110,8 +108,7 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Creates one or more custom attributes for a specified group.
-        /// This user must have permission to add attributes to the group.
+        /// Adds one or more pieces of group data (key and value) to a group this user is a member of.
         /// </summary>
         /// <param name="groupId">The ID of the group to add attributes to.</param>
         /// <param name="attributesToCreate">A list of attribute details to create.</param>
@@ -129,7 +126,7 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Convenience overload to create a single custom attribute for a specified group.
+        /// Adds one piece of group data (key and value) to a group this user is a member of.
         /// </summary>
         /// <param name="groupId">The ID of the group.</param>
         /// <param name="key">The key of the attribute.</param>
@@ -152,8 +149,7 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Fetches all custom attributes for a specified group.
-        /// This user must have permission to view the attributes (e.g., be a member of the group).
+        /// Gets all of a group's data (its keys and values).
         /// </summary>
         /// <param name="groupId">The ID of the group whose attributes are to be fetched.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -169,8 +165,7 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Modifies an existing custom attribute for a specified group.
-        /// This user must have permission to modify the attribute.
+        /// Changes the value of one piece of group data that already exists (this user must be allowed to edit it).
         /// </summary>
         /// <param name="groupId">The ID of the group whose attribute is to be modified.</param>
         /// <param name="payload">Details of the attribute to modify (key and new value).</param>
@@ -186,67 +181,154 @@ namespace GameFuse
             return await _groupService.ModifyGroupAttributeAsync(groupId, payload, cancellationToken);
         }
 
-        /*
         /// <summary>
-        /// Creates a new group.
+        /// Joins a group. In a group that lets anyone in (CanAutoJoin) the answer's Status is "accepted" and this user is a member; otherwise it is "pending" until a group admin accepts.
         /// </summary>
-        /// <param name="name">The name of the group.</param>
-        /// <param name="groupType">The type of group (e.g., "Public", "Private").</param>
-        /// <param name="canAutoJoin">Whether users can automatically join the group.</param>
-        /// <param name="isInviteOnly">Whether the group is invite-only.</param>
-        /// <param name="maxGroupSize">The maximum number of members allowed in the group.</param>
-        /// <param name="searchable">Whether the group can be found in searches.</param>
+        /// <param name="groupId">The ID of the group to join.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>The created group.</returns>
-        public Task<Group> CreateGroupAsync(string name, string groupType, bool canAutoJoin, bool isInviteOnly, int maxGroupSize, bool searchable, CancellationToken cancellationToken = default)
+        /// <returns>The connection to the group: its ID and its Status ("accepted" or "pending").</returns>
+        public Task<GroupConnectionResponse> JoinGroupAsync(int groupId, CancellationToken cancellationToken = default)
         {
-            EnsureAuthenticated();
-            return _groupService.CreateGroupAsync(Id, name, groupType, canAutoJoin, isInviteOnly, maxGroupSize, searchable, cancellationToken);
+            // The same request as SendGroupConnectionRequestAsync, under the name a game looks for first.
+            return SendGroupConnectionRequestAsync(groupId, cancellationToken);
         }
 
         /// <summary>
-        /// Gets a group by ID.
+        /// Leaves a group this user is a member of.
+        /// </summary>
+        /// <param name="groupId">The ID of the group to leave.</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A task representing the asynchronous operation.</returns>
+        public Task LeaveGroupAsync(int groupId, CancellationToken cancellationToken = default)
+        {
+            EnsureAuthenticated();
+            if (groupId <= 0) throw new System.ArgumentOutOfRangeException(nameof(groupId), "Group ID must be positive.");
+
+            return _groupService.LeaveGroupAsync(groupId, cancellationToken);
+        }
+
+        /// <summary>
+        /// Invites another player, by user ID, to a group. This user must be an admin of the group.
         /// </summary>
         /// <param name="groupId">The ID of the group.</param>
+        /// <param name="userId">The ID of the player to invite.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>The group.</returns>
-        public Task<Group> GetGroupAsync(int groupId, CancellationToken cancellationToken = default)
+        /// <returns>The invite: its ID, Status ("pending") and the invited player.</returns>
+        public Task<GroupConnectionResponse> InviteUserToGroupAsync(int groupId, int userId, CancellationToken cancellationToken = default)
         {
             EnsureAuthenticated();
-            return _groupService.GetGroupAsync(groupId, cancellationToken);
+            if (groupId <= 0) throw new System.ArgumentOutOfRangeException(nameof(groupId), "Group ID must be positive.");
+            if (userId <= 0) throw new System.ArgumentOutOfRangeException(nameof(userId), "User ID must be positive.");
+            if (userId == Id) throw new System.ArgumentException("A player cannot invite themselves. Use JoinGroupAsync to join a group.", nameof(userId));
+
+            // A group connection made for another player is an invite.
+            return _groupService.SendGroupConnectionRequestAsync(groupId, userId, cancellationToken);
         }
 
         /// <summary>
-        /// Gets all groups for the current user.
+        /// Invites another player, by username, to a group. This user must be an admin of the group.
         /// </summary>
+        /// <param name="groupId">The ID of the group.</param>
+        /// <param name="username">The username of the player to invite.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A list of groups.</returns>
-        public Task<IReadOnlyList<Group>> GetUserGroupsAsync(CancellationToken cancellationToken = default)
+        /// <returns>The invite: its ID, Status ("pending") and the invited player.</returns>
+        public Task<GroupConnectionResponse> InviteUserToGroupAsync(int groupId, string username, CancellationToken cancellationToken = default)
         {
             EnsureAuthenticated();
-            return _groupService.GetUserGroupsAsync(Id, cancellationToken);
+            if (groupId <= 0) throw new System.ArgumentOutOfRangeException(nameof(groupId), "Group ID must be positive.");
+            if (string.IsNullOrEmpty(username)) throw new System.ArgumentNullException(nameof(username));
+
+            return _groupService.InviteUserToGroupAsync(groupId, username, cancellationToken);
         }
 
         /// <summary>
-        /// Updates a group.
+        /// Accepts an invite to a group that was sent to this user (the invites are in GroupInvites).
         /// </summary>
-        /// <param name="groupId">The ID of the group to update.</param>
-        /// <param name="name">The new name of the group.</param>
-        /// <param name="groupType">The new type of group.</param>
-        /// <param name="canAutoJoin">Whether users can automatically join the group.</param>
-        /// <param name="isInviteOnly">Whether the group is invite-only.</param>
-        /// <param name="maxGroupSize">The maximum number of members allowed in the group.</param>
-        /// <param name="searchable">Whether the group can be found in searches.</param>
+        /// <param name="groupConnectionId">The ID of the invite (MyGroupInvite.Id).</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>The updated group.</returns>
-        public Task<Group> UpdateGroupAsync(int groupId, string name = null, string groupType = null, bool? canAutoJoin = null, bool? isInviteOnly = null, int? maxGroupSize = null, bool? searchable = null, CancellationToken cancellationToken = default)
+        /// <returns>A response indicating the updated ID and status of the group connection.</returns>
+        public async Task<GroupConnectionStatusUpdateResponse> AcceptGroupInviteAsync(int groupConnectionId, CancellationToken cancellationToken = default)
         {
             EnsureAuthenticated();
-            return _groupService.UpdateGroupAsync(groupId, name, groupType, canAutoJoin, isInviteOnly, maxGroupSize, searchable, cancellationToken);
+            if (groupConnectionId <= 0) throw new System.ArgumentOutOfRangeException(nameof(groupConnectionId), "Group Connection ID must be positive.");
+
+            return await _groupService.ManageGroupMembershipRequestAsync(groupConnectionId, "accepted", cancellationToken);
         }
 
         /// <summary>
-        /// Deletes a group.
+        /// Declines an invite to a group that was sent to this user (the invites are in GroupInvites).
+        /// </summary>
+        /// <param name="groupConnectionId">The ID of the invite (MyGroupInvite.Id).</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A response indicating the updated ID and status of the group connection.</returns>
+        public async Task<GroupConnectionStatusUpdateResponse> DeclineGroupInviteAsync(int groupConnectionId, CancellationToken cancellationToken = default)
+        {
+            EnsureAuthenticated();
+            if (groupConnectionId <= 0) throw new System.ArgumentOutOfRangeException(nameof(groupConnectionId), "Group Connection ID must be positive.");
+
+            return await _groupService.ManageGroupMembershipRequestAsync(groupConnectionId, "declined", cancellationToken);
+        }
+
+        /// <summary>
+        /// Takes back a join request this user sent, or (as a group admin) an invite, before it is answered.
+        /// </summary>
+        /// <param name="groupConnectionId">The ID of the join request or invite.</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A task representing the asynchronous operation.</returns>
+        public Task CancelGroupConnectionAsync(int groupConnectionId, CancellationToken cancellationToken = default)
+        {
+            EnsureAuthenticated();
+            if (groupConnectionId <= 0) throw new System.ArgumentOutOfRangeException(nameof(groupConnectionId), "Group Connection ID must be positive.");
+
+            return _groupService.CancelGroupConnectionAsync(groupConnectionId, cancellationToken);
+        }
+
+        /// <summary>
+        /// Removes a member from a group. This user must be an admin of the group.
+        /// </summary>
+        /// <param name="groupId">The ID of the group.</param>
+        /// <param name="userId">The ID of the member to remove.</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A task representing the asynchronous operation.</returns>
+        public Task RemoveGroupMemberAsync(int groupId, int userId, CancellationToken cancellationToken = default)
+        {
+            EnsureAuthenticated();
+            return _groupService.RemoveGroupMemberAsync(groupId, userId, cancellationToken);
+        }
+
+        /// <summary>
+        /// Makes a member of a group one of its admins. This user must be an admin of the group.
+        /// </summary>
+        /// <param name="groupId">The ID of the group.</param>
+        /// <param name="userId">The ID of the member to make an admin.</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A task representing the asynchronous operation.</returns>
+        public Task MakeGroupAdminAsync(int groupId, int userId, CancellationToken cancellationToken = default)
+        {
+            EnsureAuthenticated();
+            return _groupService.MakeGroupAdminAsync(groupId, userId, cancellationToken);
+        }
+
+        /// <summary>
+        /// Changes a group's settings. This user must be an admin of the group. Leave a value out to keep it as it is.
+        /// </summary>
+        /// <param name="groupId">The ID of the group to change.</param>
+        /// <param name="name">The new name.</param>
+        /// <param name="groupType">The new group type.</param>
+        /// <param name="canAutoJoin">Whether players can join without being accepted.</param>
+        /// <param name="isInviteOnly">Whether players can only get in with an invite.</param>
+        /// <param name="maxGroupSize">The most members the group can have.</param>
+        /// <param name="adminsOnlyCanCreateAttributes">Whether only admins can add group data.</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>The group with its new settings (without the lists of members and admins; FetchGroupDetailsAsync gives those).</returns>
+        public Task<Group> UpdateGroupAsync(int groupId, string name = null, string groupType = null, bool? canAutoJoin = null, bool? isInviteOnly = null, int? maxGroupSize = null, bool? adminsOnlyCanCreateAttributes = null, CancellationToken cancellationToken = default)
+        {
+            EnsureAuthenticated();
+            return _groupService.UpdateGroupAsync(groupId, name, groupType, canAutoJoin, isInviteOnly, maxGroupSize, adminsOnlyCanCreateAttributes, cancellationToken);
+        }
+
+        /// <summary>
+        /// Deletes a group for good. Only the player who made the group can do this.
         /// </summary>
         /// <param name="groupId">The ID of the group to delete.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -258,133 +340,18 @@ namespace GameFuse
         }
 
         /// <summary>
-        /// Adds a user to a group.
+        /// Lists the groups this user could join: the game's searchable groups that this user is not in yet.
         /// </summary>
-        /// <param name="groupId">The ID of the group.</param>
-        /// <param name="userId">The ID of the user to add.</param>
-        /// <param name="isAdmin">Whether the user should be an admin.</param>
+        /// <param name="groupType">Only groups of this group type. Leave out for every type.</param>
         /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A task representing the asynchronous operation.</returns>
-        public Task AddUserToGroupAsync(int groupId, int userId, bool isAdmin = false, CancellationToken cancellationToken = default)
+        /// <returns>A read-only list of group summaries, newest first.</returns>
+        public async Task<IReadOnlyList<GroupSummary>> SearchGroupsAsync(string groupType = null, CancellationToken cancellationToken = default)
         {
             EnsureAuthenticated();
-            return _groupService.AddUserToGroupAsync(groupId, userId, isAdmin, cancellationToken);
-        }
 
-        /// <summary>
-        /// Removes a user from a group.
-        /// </summary>
-        /// <param name="groupId">The ID of the group.</param>
-        /// <param name="userId">The ID of the user to remove.</param>
-        /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A task representing the asynchronous operation.</returns>
-        public Task RemoveUserFromGroupAsync(int groupId, int userId, CancellationToken cancellationToken = default)
-        {
-            EnsureAuthenticated();
-            return _groupService.RemoveUserFromGroupAsync(groupId, userId, cancellationToken);
-        }
+            FetchAllGroupsResponse response = await _groupService.SearchGroupsAsync(groupType, cancellationToken);
 
-        /// <summary>
-        /// Updates a member's status in a group.
-        /// </summary>
-        /// <param name="groupId">The ID of the group.</param>
-        /// <param name="userId">The ID of the user to update.</param>
-        /// <param name="isAdmin">Whether the user should be an admin.</param>
-        /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A task representing the asynchronous operation.</returns>
-        public Task UpdateGroupMemberAsync(int groupId, int userId, bool isAdmin, CancellationToken cancellationToken = default)
-        {
-            EnsureAuthenticated();
-            return _groupService.UpdateGroupMemberAsync(groupId, userId, isAdmin, cancellationToken);
+            return response?.Groups?.AsReadOnly() ?? (IReadOnlyList<GroupSummary>)new List<GroupSummary>().AsReadOnly();
         }
-
-        /// <summary>
-        /// Sends a request to join a group.
-        /// </summary>
-        /// <param name="groupId">The ID of the group.</param>
-        /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A task representing the asynchronous operation.</returns>
-        public Task SendJoinRequestAsync(int groupId, CancellationToken cancellationToken = default)
-        {
-            EnsureAuthenticated();
-            return _groupService.SendJoinRequestAsync(groupId, Id, cancellationToken);
-        }
-
-        /// <summary>
-        /// Accepts a request to join a group.
-        /// </summary>
-        /// <param name="groupId">The ID of the group.</param>
-        /// <param name="requestId">The ID of the join request.</param>
-        /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A task representing the asynchronous operation.</returns>
-        public Task AcceptJoinRequestAsync(int groupId, int requestId, CancellationToken cancellationToken = default)
-        {
-            EnsureAuthenticated();
-            return _groupService.AcceptJoinRequestAsync(groupId, requestId, cancellationToken);
-        }
-
-        /// <summary>
-        /// Rejects a request to join a group.
-        /// </summary>
-        /// <param name="groupId">The ID of the group.</param>
-        /// <param name="requestId">The ID of the join request.</param>
-        /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A task representing the asynchronous operation.</returns>
-        public Task RejectJoinRequestAsync(int groupId, int requestId, CancellationToken cancellationToken = default)
-        {
-            EnsureAuthenticated();
-            return _groupService.RejectJoinRequestAsync(groupId, requestId, cancellationToken);
-        }
-
-        /// <summary>
-        /// Invites a user to join a group.
-        /// </summary>
-        /// <param name="groupId">The ID of the group.</param>
-        /// <param name="inviteeId">The ID of the user to invite.</param>
-        /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A task representing the asynchronous operation.</returns>
-        public Task InviteUserToGroupAsync(int groupId, int inviteeId, CancellationToken cancellationToken = default)
-        {
-            EnsureAuthenticated();
-            return _groupService.InviteUserToGroupAsync(groupId, Id, inviteeId, cancellationToken);
-        }
-
-        /// <summary>
-        /// Accepts an invitation to join a group.
-        /// </summary>
-        /// <param name="groupId">The ID of the group.</param>
-        /// <param name="inviteId">The ID of the invite.</param>
-        /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A task representing the asynchronous operation.</returns>
-        public Task AcceptGroupInviteAsync(int groupId, int inviteId, CancellationToken cancellationToken = default)
-        {
-            EnsureAuthenticated();
-            return _groupService.AcceptGroupInviteAsync(groupId, inviteId, cancellationToken);
-        }
-
-        /// <summary>
-        /// Rejects an invitation to join a group.
-        /// </summary>
-        /// <param name="groupId">The ID of the group.</param>
-        /// <param name="inviteId">The ID of the invite.</param>
-        /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A task representing the asynchronous operation.</returns>
-        public Task RejectGroupInviteAsync(int groupId, int inviteId, CancellationToken cancellationToken = default)
-        {
-            EnsureAuthenticated();
-            return _groupService.RejectGroupInviteAsync(groupId, inviteId, cancellationToken);
-        }
-
-        /// <summary>
-        /// Searches for groups by name.
-        /// </summary>
-        /// <param name="query">The search query.</param>
-        /// <param name="cancellationToken">A token to cancel the operation.</param>
-        /// <returns>A list of groups matching the search criteria.</returns>
-        public Task<IReadOnlyList<Group>> SearchGroupsAsync(string query, CancellationToken cancellationToken = default)
-        {
-            EnsureAuthenticated();
-            return _groupService.SearchGroupsAsync(query, cancellationToken);
-        }*/
     }
 }
