@@ -158,6 +158,8 @@ namespace GameFuse
             }
             http = options.HttpHandler != null ? new HttpClient(options.HttpHandler, false) : new HttpClient();
             http.Timeout = Timeout.InfiniteTimeSpan; // matchmaking can wait longer than HttpClient's default; each call has its own limit
+            // gamefuse.co answers 403 to a request with no User-Agent, and HttpClient sends none of its own.
+            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "GameFuse-Unity-Multiplayer");
         }
 
         /// <summary>True when the networking goes through an IGameFuseMultiplayerBridge (Unity WebGL).</summary>
