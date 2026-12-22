@@ -19,7 +19,7 @@ namespace GameFuse
     internal class GameFuseErrorReporter
     {
         /// <summary>Keep the same as "version" in com.gamefuse.sdk/package.json (a test checks it).</summary>
-        internal const string SdkVersion = "2.2.0";
+        internal const string SdkVersion = "2.2.1";
         internal const string SdkName = "game-fuse-cs " + SdkVersion;
 
         internal TimeSpan BatchDelay = TimeSpan.FromSeconds(2);

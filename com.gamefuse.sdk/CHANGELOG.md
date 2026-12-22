@@ -5,6 +5,11 @@ All notable changes to the GameFuse SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1] - 2026-12-22
+
+### Fixed
+- WebGL builds: copies kept with `saveToDevice: true` were gone after the page was reloaded unless the page set `config.autoSyncPersistentDataPath`. The package now writes them to the browser's IndexedDB itself after each download, `DeleteFromDevice` and `ClearDevice`.
+
 ## [2.2.0] - 2026-12-22
 
 ### Added

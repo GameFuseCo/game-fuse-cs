@@ -38,7 +38,32 @@ namespace GameFuse
         public static Task<GameFuseFile> Download(string path, bool saveToDevice = false)
         {
             GameFuseFileDownloader.CheckPath(path);
-            return Current().Download(path, saveToDevice);
+            var download = Current().Download(path, saveToDevice);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (saveToDevice) return KeptInBrowser(download);
+#endif
+            return download;
+        }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // In a WebGL build persistentDataPath is in memory until it is written to the browser's
+        // IndexedDB. Unity only does that by itself when the page sets
+        // config.autoSyncPersistentDataPath, so the package does it after each change.
+        [System.Runtime.InteropServices.DllImport("__Internal")] private static extern void GameFuseFiles_Sync();
+
+        private static async Task<GameFuseFile> KeptInBrowser(Task<GameFuseFile> download)
+        {
+            var file = await download;
+            KeepInBrowser();
+            return file;
+        }
+#endif
+
+        private static void KeepInBrowser()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            try { GameFuseFiles_Sync(); } catch (Exception) { }
+#endif
         }
 
         /// <summary>True when a copy of this file is on the device (from a Download with saveToDevice).</summary>
@@ -52,13 +77,16 @@ namespace GameFuse
         public static bool DeleteFromDevice(string path)
         {
             GameFuseFileDownloader.CheckPath(path);
-            return Current().DeleteFromDevice(path);
+            var deleted = Current().DeleteFromDevice(path);
+            KeepInBrowser();
+            return deleted;
         }
 
         /// <summary>Removes every copy of this game's files from the device.</summary>
         public static void ClearDevice()
         {
             Current().ClearDevice();
+            KeepInBrowser();
         }
 
         /// <summary>
