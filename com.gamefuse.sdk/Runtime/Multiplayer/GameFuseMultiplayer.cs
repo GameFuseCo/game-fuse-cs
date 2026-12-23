@@ -523,6 +523,20 @@ namespace GameFuse
             return body.TryGetValue("error", out error) ? error as string : null;
         }
 
+        // An answer that is not JSON. When a failed request came back with a short line of plain words
+        // (GameFuse answers some refusals that way), those words become the error text, so the
+        // game's developer sees the server's reason and not only a status number.
+        private static IDictionary<string, object> PlainTextBody(string text, int status)
+        {
+            var body = new Dictionary<string, object>();
+            var words = (text ?? "").Trim();
+            if (status >= 400 && words.Length > 0 && words.Length <= 300 && words[0] != '<' && words[0] != '{' && words[0] != '[')
+            {
+                body["error"] = words + " (" + status + ")";
+            }
+            return body;
+        }
+
         // POSTs JSON. Only a failure to connect (or cancel) throws. timeoutMs 0 = no limit.
         private async Task<Answer> Request(string url, object body, IDictionary<string, string> headers, CancellationToken cancel, int timeoutMs)
         {
@@ -554,7 +568,7 @@ namespace GameFuse
                 {
                     Ok = status >= 200 && status < 300,
                     Status = status,
-                    Body = parsed ?? new Dictionary<string, object>(),
+                    Body = parsed ?? PlainTextBody(text, status),
                 };
             }
         }
