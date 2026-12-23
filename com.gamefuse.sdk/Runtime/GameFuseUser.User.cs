@@ -17,7 +17,30 @@ namespace GameFuse
         public async Task<User> GetUserDetailsAsync(CancellationToken cancellationToken = default)
         {
             EnsureAuthenticated();
-            await _userService.GetUserAsync(this.Id, cancellationToken); //ToDo Figure out what to update
+            User fresh = await _userService.GetUserAsync(this.Id, cancellationToken);
+            if (fresh == null) return _userData;
+
+            // Take everything the server sent. A list or text the answer leaves out keeps its old value,
+            // and the sign-in token is never dropped.
+            _userData.Credits = fresh.Credits;
+            _userData.Score = fresh.Score;
+            _userData.NumberOfLogins = fresh.NumberOfLogins;
+            _userData.EventsTotal = fresh.EventsTotal;
+            _userData.EventsCurrentMonth = fresh.EventsCurrentMonth;
+            _userData.GameSessionsTotal = fresh.GameSessionsTotal;
+            _userData.GameSessionsCurrentMonth = fresh.GameSessionsCurrentMonth;
+            if (!string.IsNullOrEmpty(fresh.Username)) _userData.Username = fresh.Username;
+            if (!string.IsNullOrEmpty(fresh.Email)) _userData.Email = fresh.Email;
+            if (!string.IsNullOrEmpty(fresh.DisplayEmail)) _userData.DisplayEmail = fresh.DisplayEmail;
+            if (!string.IsNullOrEmpty(fresh.LastLogin)) _userData.LastLogin = fresh.LastLogin;
+            if (fresh.GameUserAttributes != null) _userData.GameUserAttributes = fresh.GameUserAttributes;
+            if (fresh.GameUserStoreItems != null) _userData.GameUserStoreItems = fresh.GameUserStoreItems;
+            if (fresh.Friends != null) _userData.Friends = fresh.Friends;
+            if (fresh.OutgoingFriendRequests != null) _userData.OutgoingFriendRequests = fresh.OutgoingFriendRequests;
+            if (fresh.IncomingFriendRequests != null) _userData.IncomingFriendRequests = fresh.IncomingFriendRequests;
+            if (fresh.Groups != null) _userData.Groups = fresh.Groups;
+            if (fresh.GroupJoinRequests != null) _userData.GroupJoinRequests = fresh.GroupJoinRequests;
+            if (fresh.GroupInvites != null) _userData.GroupInvites = fresh.GroupInvites;
             return _userData;
         }
 

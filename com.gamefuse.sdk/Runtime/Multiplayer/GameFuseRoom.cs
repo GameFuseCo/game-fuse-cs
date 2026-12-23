@@ -105,6 +105,7 @@ namespace GameFuse
         private volatile bool reconnecting;
         private volatile bool closed;
         private string closeDetail;
+        private string byeReason; // from the server's "bye": why it is about to close the socket
 
         internal GameFuseRoom(GameFuseMultiplayer owner, string hostUrl)
         {
@@ -288,6 +289,14 @@ namespace GameFuse
                     var bye = payload as IDictionary<string, object>;
                     object detail;
                     if (bye != null && bye.TryGetValue("detail", out detail)) closeDetail = detail as string;
+                    // The server says why just before it closes the socket. A proxy in front of it (on
+                    // gamefuse.co) drops the close code, so this is the only place the reason arrives.
+                    object said;
+                    if (bye != null && bye.TryGetValue("reason", out said))
+                    {
+                        var text = said as string;
+                        if (text == "ended" || text == "kicked" || text == "error" || text == "no_match") byeReason = text;
+                    }
                     return;
                 }
             }
@@ -314,6 +323,8 @@ namespace GameFuse
             if (code == GameFuseColyseusProtocol.CloseLeft) { Close("left"); return; }
             var reason = GameFuseColyseusProtocol.CloseReason(code);
             if (reason != null) { Close(reason); return; }
+            // The server said goodbye first, so this close is final even though its code got lost on the way.
+            if (byeReason != null) { Close(byeReason); return; }
             // Anything else is a connection that dropped.
             if (!owner.AutoReconnect || ReconnectSeconds == 0) { Close("lost"); return; }
             var ignored = Reconnect();

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Multiplayer on gamefuse.co: `SignInAsGuest` and joining a room failed with "GameFuse refused to give a join ticket (403)" in a built game, because the request carried no User-Agent. The multiplayer client now sends one.
+- Multiplayer on gamefuse.co: when room code ends a room, kicks a player or no match is found, `OnClosed` now gives the real reason (`ended`, `kicked`, `error`, `no_match`). Before, it gave `lost` after trying to get back in, because the reason was only read from the close code and that code does not reach the game on gamefuse.co.
+- `GetUserDetailsAsync()` now keeps what the server sent: `Credits`, `Score`, `Groups`, friends and the other fields of the signed-in user are up to date after it. Before, it asked the server and threw the answer away, so credits added by room code or the dashboard never showed.
 
 ## [2.3.0] - 2026-12-22
 
