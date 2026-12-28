@@ -164,6 +164,25 @@ namespace GameFuse
         }
 
         /// <summary>
+        /// Retrieves this user's Steam friends who also play this game (200 at most).
+        /// The list is empty and SteamFriendsUnavailable says why when this user has no Steam account
+        /// ("not_steam_player") or the game has no Steam keys on the dashboard ("steam_not_set_up").
+        /// When their Steam friends list is private, the list is empty and SteamFriendsPrivate is true.
+        /// The answer is kept for 60 seconds: a call within that time gives the same answer without
+        /// asking GameFuse. GameFuse itself keeps the list for 5 minutes.
+        /// The request is not sent again after a 503 answer: the exception's ApiErrorCode says why and
+        /// RetryAfterSeconds how long to wait.
+        /// </summary>
+        /// <param name="force">True to ask GameFuse even when the last answer is less than 60 seconds old.</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>A response object containing the list of Steam friends, why there is none, and whether the Steam friends list is private.</returns>
+        public async Task<SteamFriendsResponse> GetSteamFriendsAsync(bool force = false, CancellationToken cancellationToken = default)
+        {
+            EnsureAuthenticated();
+            return await _friendService.GetSteamFriendsAsync(force, cancellationToken);
+        }
+
+        /// <summary>
         /// Retrieves the list of all accepted friends for a SPECIFIED OTHER user.
         /// This GameFuseUser instance (authenticated user) is making the request.
         /// </summary>

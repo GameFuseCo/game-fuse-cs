@@ -69,6 +69,141 @@ The signed-in player is also in `GameFuseUser.CurrentUser`. Every call is `async
 
 Store, friends, groups, chat and game rounds are methods on `GameFuseUser` too. See the [class methods page](https://docs.gamefuse.co/C%23%20Unity%203D/class%20methods/).
 
+## Sign in with Steam
+
+Players of a Steam game can sign in with their Steam account: no email and no password.
+
+Before you start:
+
+- Put your **Steam App ID** and **Steam Web API key** in the **Steam Integration** tab of your game's page in the GameFuse dashboard. The key must be a **Steamworks publisher Web API key** (Steamworks > Users & Permissions > Manage Groups > your group > Create WebAPI Key). A key from steamcommunity.com/dev/apikey does not work.
+- Test with your own App ID. Valve's test App ID 480 (Spacewar) does not work: you have no publisher key for it.
+- Steam must be running, and Steamworks must be initialised before you ask for a ticket. With [Steamworks.NET](https://steamworks.github.io/) that means its `SteamManager` object is in the scene and `SteamManager.Initialized` is `true`.
+
+The SDK does not include Steamworks. Your game asks Steam for a ticket and gives it to the SDK as hex text. Ask Steam for a new ticket for each sign-in and send it straight away. With Steamworks.NET:
+
+```csharp
+using System;
+using GameFuse;
+using GameFuse.Exceptions;
+using Steamworks;
+using UnityEngine;
+
+public class SteamSignIn : MonoBehaviour
+{
+    Callback<GetTicketForWebApiResponse_t> ticketCallback;
+    HAuthTicket handle;
+
+    void Start()
+    {
+        if (!SteamManager.Initialized)
+        {
+            Debug.LogError("Steam is not running, or Steamworks is not initialised.");
+            return;
+        }
+
+        // Steam answers in OnTicket below. Keep the callback in a field so it is not thrown away.
+        ticketCallback = Callback<GetTicketForWebApiResponse_t>.Create(OnTicket);
+        handle = SteamUser.GetAuthTicketForWebApi("gamefuse");
+    }
+
+    async void OnTicket(GetTicketForWebApiResponse_t response)
+    {
+        if (response.m_eResult != EResult.k_EResultOK)
+        {
+            Debug.LogError("Steam gave no ticket: " + response.m_eResult);
+            return;
+        }
+
+        try
+        {
+            // m_rgubTicket is longer than the ticket: only the first m_cubTicket bytes count.
+            string ticket = GameFuseSteam.TicketToHex(response.m_rgubTicket, response.m_cubTicket);
+
+            GameFuseUser user = await GameFuseUser.SignInWithSteamAsync(ticket);
+            Debug.Log("Signed in as " + user.Username + " (Steam name " + user.SteamName + ", Steam ID " + user.SteamId + ")");
+
+            // The player's Steam friends who also play this game.
+            var steamFriends = await user.GetSteamFriendsAsync();
+            if (steamFriends.SteamFriendsPrivate) Debug.Log("This player's Steam friends list is private.");
+            foreach (var friend in steamFriends.SteamFriends)
+            {
+                Debug.Log(friend.SteamName + " plays too, as " + friend.Username);
+            }
+        }
+        catch (GameFuseApiException e)
+        {
+            // e.ApiErrorCode is a short code that stays the same, e.Message is the text for people.
+            Debug.LogError("Steam sign-in failed (" + e.ApiErrorCode + "): " + e.Message);
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("Steam sign-in failed: " + e.Message);
+        }
+        finally
+        {
+            // GameFuse has answered: the ticket is no longer needed.
+            SteamUser.CancelAuthTicket(handle);
+        }
+    }
+}
+```
+
+The player is made on the first sign-in. After that the player is signed in the same way as with `SignInAsync`: `GameFuseUser.CurrentUser` is set and every other call works.
+
+- `SignInWithSteamAsync` gives the player's full data, like `SignInAsync`: credits, score, attributes, store items, friends and groups are filled without another call.
+- `Email` is empty (`""`) for a player made by Steam sign-in.
+- A Steam sign-in does not replace the player's token. A player who signs in on a second machine stays signed in on the first.
+- If you pass another word than `"gamefuse"` to `GetAuthTicketForWebApi`, pass the same word as the second argument: `SignInWithSteamAsync(ticket, "myword")`.
+
+### Steam fields on players
+
+- `IsSteamUser` is `true` for a player with a Steam account. It is on `GameFuseUser` and on every other player the SDK gives you (`User`, `Friend`, `FriendRequest`, `UserRankInfo`).
+- `SteamId` is only filled for the signed-in player and for the players in `GetSteamFriendsAsync().SteamFriends`. Every other player (friends, friend requests, chat and group members, users you look up) has `SteamName` and `SteamAvatarUrl` only, and `SteamId` is `null`.
+- All three are `null` for a player with no Steam account.
+
+### Players who already have an email account
+
+For a game that had email players before it added Steam, link the Steam account to the player once. Sign the player in by email one time, then call `LinkSteamAsync` with a new ticket. From then on the same player signs in with Steam:
+
+```csharp
+GameFuseUser user = await GameFuseUser.SignInAsync(email, password);
+// Get a new ticket from Steam as above, then:
+await user.LinkSteamAsync(ticket);
+Debug.Log(user.IsSteamUser + " " + user.SteamName); // True and the Steam name
+```
+
+`LinkSteamAsync` throws a `GameFuseApiException` with `StatusCode` 409 when the link cannot be made. `ApiErrorCode` is `steam_already_linked` when that Steam account already has another player in this game, and `player_already_linked` when this player is linked to a different Steam account.
+
+### Steam friends
+
+`GetSteamFriendsAsync()` gives the player's Steam friends who also play your game, 200 at most.
+
+- `SteamFriendsUnavailable` says why there is no list: `"not_steam_player"` (the signed-in player has no Steam account) or `"steam_not_set_up"` (the game has no Steam keys on the dashboard). The list is empty in both cases. It is `null` when there is a list.
+- When the player's Steam friends list is private, the list is empty and `SteamFriendsPrivate` is `true`.
+- The answer is kept for 60 seconds: a call within that time gives the same answer and sends nothing. Calls made while a request is on its way share that request. `GetSteamFriendsAsync(force: true)` asks GameFuse anyway. GameFuse itself keeps the list for 5 minutes, and takes 12 of these calls a minute per player.
+- The kept answer is dropped when the player signs out, when another player signs in, and after `LinkSteamAsync`.
+
+### When a Steam call fails
+
+The calls throw `GameFuseApiException`. `Message` is the text GameFuse sent, `StatusCode` the HTTP status, and `ApiErrorCode` a short code that stays the same when the text changes. The codes are also constants in `GameFuseSteam.ErrorCodes`.
+
+| `ApiErrorCode` | Status | Meaning |
+| --- | --- | --- |
+| `game_not_found` | 404 | The Game ID or Game API Key is wrong. |
+| `game_disabled` | 402 | The game is disabled. Check the GameFuse dashboard. |
+| `steam_not_set_up` | 422 | The game has no Steam App ID and Web API key on the dashboard. |
+| `steam_bad_ticket_format` | 422 | The ticket is not hex text. Use `GameFuseSteam.TicketToHex`. |
+| `steam_bad_identity` | 422 | The identity is not one Steam takes. |
+| `steam_key_refused` | 422 | Steam refused the game's Web API key. It must be a Steamworks publisher key. |
+| `steam_ticket_refused` | 401 | Steam refused the ticket. The exception is a `GameFuseNotAuthenticatedException`. |
+| `steam_ticket_reused` | 401 | GameFuse has already had this ticket. Ask Steam for a new one. |
+| `steam_busy` | 503 | Too many Steam calls are running. Try again later. |
+| `steam_unavailable` | 503 | Steam could not be reached. Try again later. |
+| `steam_already_linked` | 409 | `LinkSteamAsync`: that Steam account already has another player in this game. |
+| `player_already_linked` | 409 | `LinkSteamAsync`: this player is linked to a different Steam account. |
+
+After a 503 answer the SDK does not send `GetSteamFriendsAsync` or `LinkSteamAsync` again by itself. `RetryAfterSeconds` on the exception is the number of seconds GameFuse asks you to wait (`null` when it gave none). After too many calls the status is 429, `Message` is plain text and `ApiErrorCode` is `null`.
+
 ## Your game's name and game variables
 
 No player has to be signed in for these:

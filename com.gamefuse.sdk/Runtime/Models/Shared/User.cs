@@ -64,6 +64,32 @@ namespace GameFuse.Models.Shared
         public string AuthenticationToken { get; internal set; }
 
         /// <summary>
+        /// The user's 64-bit Steam ID as text. GameFuse sends it only for the signed-in player's own
+        /// data: it is null for every other player (use SteamName or IsSteamUser for them) and for a
+        /// player with no Steam account.
+        /// </summary>
+        [JsonProperty("steam_id", NullValueHandling = NullValueHandling.Ignore)]
+        public string SteamId { get; internal set; }
+
+        /// <summary>
+        /// The user's name on Steam. Null when the player has no Steam account.
+        /// </summary>
+        [JsonProperty("steam_name", NullValueHandling = NullValueHandling.Ignore)]
+        public string SteamName { get; internal set; }
+
+        /// <summary>
+        /// The address of the user's Steam avatar picture. Null when the player has no Steam account.
+        /// </summary>
+        [JsonProperty("steam_avatar_url", NullValueHandling = NullValueHandling.Ignore)]
+        public string SteamAvatarUrl { get; internal set; }
+
+        /// <summary>
+        /// True when this player has a Steam account: SteamId or SteamName is filled.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsSteamUser => !string.IsNullOrEmpty(SteamId) || !string.IsNullOrEmpty(SteamName);
+
+        /// <summary>
         /// Total number of events for this user.
         /// </summary>
         [JsonProperty("events_total")]

@@ -216,7 +216,101 @@ namespace GameFuse.Services
             return response;
         }
 
+        /// <summary>How long an answer of GetSteamFriendsAsync is given again without asking GameFuse.</summary>
+        public static readonly TimeSpan SteamFriendsCacheTime = TimeSpan.FromSeconds(60);
 
+        private static readonly System.Diagnostics.Stopwatch Uptime = System.Diagnostics.Stopwatch.StartNew();
+
+        // The time, for the 60 second rule. A test puts its own clock here.
+        internal Func<TimeSpan> Clock = () => Uptime.Elapsed;
+
+        private SteamFriendsResponse _steamFriends;          // the last answer
+        private TimeSpan _steamFriendsReadAt;                // when it came
+        private Task<SteamFriendsResponse> _steamFriendsRequest; // the request that is on its way
+        private int _steamFriendsAge;                        // goes up when the cache is emptied
+
+        /// <summary>
+        /// Retrieves the current authenticated user's Steam friends who also play this game.
+        /// The last answer is kept for 60 seconds and given again without asking GameFuse; calls made
+        /// while a request is on its way share that request. An error is not kept.
+        /// The request is sent one time: after a 503 answer it is not sent again (the exception's
+        /// RetryAfterSeconds says how long to wait).
+        /// </summary>
+        /// <param name="force">True to ask GameFuse even when the last answer is less than 60 seconds old.</param>
+        /// <param name="cancellationToken">A token to stop waiting. A request that others share goes on.</param>
+        /// <returns>A response object containing the list of Steam friends, why there is none, and whether the Steam friends list is private.</returns>
+        public Task<SteamFriendsResponse> GetSteamFriendsAsync(bool force = false, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            Task<SteamFriendsResponse> request = _steamFriendsRequest;
+            if (request == null)
+            {
+                if (!force && _steamFriends != null && Clock() - _steamFriendsReadAt < SteamFriendsCacheTime)
+                {
+                    return Task.FromResult(_steamFriends);
+                }
+
+                request = ReadSteamFriendsAsync(_steamFriendsAge);
+                // Already finished when the transport answered at once: then there is nothing to share.
+                if (!request.IsCompleted) _steamFriendsRequest = request;
+            }
+
+            return WaitForAsync(request, cancellationToken);
+        }
+
+        /// <summary>
+        /// Forgets the answer GetSteamFriendsAsync keeps, so the next call asks GameFuse.
+        /// Done when the player signs out or links a Steam account.
+        /// </summary>
+        public void ClearSteamFriendsCache()
+        {
+            _steamFriendsAge++;
+            _steamFriends = null;
+            _steamFriendsRequest = null;
+        }
+
+        private async Task<SteamFriendsResponse> ReadSteamFriendsAsync(int age)
+        {
+            try
+            {
+                // API Path: GET /api/v3/steam_friends
+                // User ID is implicit from the authentication token.
+                // No cancellation token: other callers may be waiting for this same request.
+                var response = await TransportOnce.GetOnceAsync<SteamFriendsResponse>(_transport, "steam_friends", CancellationToken.None);
+
+                response ??= new SteamFriendsResponse();
+                response.SteamFriends ??= new List<Friend>();
+
+                // Not kept when the cache was emptied while the request was on its way (the player signed out).
+                if (age == _steamFriendsAge)
+                {
+                    _steamFriends = response;
+                    _steamFriendsReadAt = Clock();
+                }
+                return response;
+            }
+            finally
+            {
+                if (age == _steamFriendsAge) _steamFriendsRequest = null;
+            }
+        }
+
+        // The result of a shared request, or OperationCanceledException as soon as this caller's token is cancelled.
+        private static async Task<T> WaitForAsync<T>(Task<T> request, CancellationToken cancellationToken)
+        {
+            if (request.IsCompleted || !cancellationToken.CanBeCanceled) return await request;
+
+            var cancelled = new TaskCompletionSource<bool>();
+            using (cancellationToken.Register(() => cancelled.TrySetResult(true)))
+            {
+                if (await Task.WhenAny(request, cancelled.Task) != request)
+                {
+                    throw new OperationCanceledException(cancellationToken);
+                }
+            }
+            return await request;
+        }
 
         /*
         /// <summary>

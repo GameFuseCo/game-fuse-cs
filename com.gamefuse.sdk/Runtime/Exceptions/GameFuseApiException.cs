@@ -16,9 +16,17 @@ namespace GameFuse.Exceptions
         public HttpStatusCode StatusCode { get; }
 
         /// <summary>
-        /// The error code returned by the API, if available.
+        /// The "code" of the error answer, when GameFuse sent one: a short text that stays the same when the
+        /// wording of Message changes (for example "steam_ticket_refused"). Null when the answer had no code.
+        /// The Steam codes are in GameFuseSteam.ErrorCodes.
         /// </summary>
-        public string ApiErrorCode { get; }
+        public string ApiErrorCode { get; internal set; }
+
+        /// <summary>
+        /// The number of seconds GameFuse asked to wait before the call is made again (the Retry-After
+        /// header of the answer, sent with 503 answers of the Steam calls). Null when the answer had none.
+        /// </summary>
+        public int? RetryAfterSeconds { get; internal set; }
 
         /// <summary>
         /// The answer GameFuse sent, exactly as it came (plain text or JSON). Null when there was no answer.

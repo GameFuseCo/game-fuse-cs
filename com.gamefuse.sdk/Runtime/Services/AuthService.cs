@@ -110,6 +110,62 @@ namespace GameFuse.Services
         }
 
         /// <summary>
+        /// Signs in with Steam. The player is created on the first sign-in.
+        /// The answer is the player's full data, the same as SignInAsync gives, with the Steam fields.
+        /// When GameFuse refuses, the exception's Message is the text GameFuse sent and its ApiErrorCode
+        /// is the code (GameFuseSteam.ErrorCodes), for every status.
+        /// </summary>
+        /// <param name="ticket">The Steam session ticket as hex text, from GetAuthTicketForWebApi.</param>
+        /// <param name="identity">The identity passed to GetAuthTicketForWebApi. Null means "gamefuse".</param>
+        /// <param name="gameId">The ID of the game.</param>
+        /// <param name="gameApiKey">The API key for the game.</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>The signed-in user.</returns>
+        public async Task<User> SignInWithSteamAsync(string ticket, string identity, string gameId, string gameApiKey, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrEmpty(ticket)) throw new ArgumentNullException(nameof(ticket));
+            if (string.IsNullOrEmpty(gameId)) throw new ArgumentNullException(nameof(gameId));
+            if (string.IsNullOrEmpty(gameApiKey)) throw new ArgumentNullException(nameof(gameApiKey));
+
+            var request = new SteamSignInRequest
+            {
+                Ticket = ticket,
+                Identity = string.IsNullOrEmpty(identity) ? null : identity,
+                GameId = gameId,
+                GameToken = gameApiKey
+            };
+
+            // API Path: POST /api/v3/users/steam
+            // The 404 and 402 answers are not replaced with a fixed text here: GameFuse's own text and code say more.
+            return await _transport.PostAsync<SteamSignInRequest, User>("users/steam", request, null, cancellationToken);
+        }
+
+        /// <summary>
+        /// Links a Steam account to the signed-in player. The transport must send the player's
+        /// authentication-token header (GameFuseUser.LinkSteamAsync does that).
+        /// 409 with ApiErrorCode "steam_already_linked": that Steam account already has another player in this game.
+        /// 409 with ApiErrorCode "player_already_linked": this player is linked to a different Steam account.
+        /// </summary>
+        /// <param name="ticket">The Steam session ticket as hex text, from GetAuthTicketForWebApi.</param>
+        /// <param name="identity">The identity passed to GetAuthTicketForWebApi. Null means "gamefuse".</param>
+        /// <param name="cancellationToken">A token to cancel the operation.</param>
+        /// <returns>The player, with SteamId, SteamName and SteamAvatarUrl.</returns>
+        public async Task<User> LinkSteamAsync(string ticket, string identity = null, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrEmpty(ticket)) throw new ArgumentNullException(nameof(ticket));
+
+            var request = new SteamLinkRequest
+            {
+                Ticket = ticket,
+                Identity = string.IsNullOrEmpty(identity) ? null : identity
+            };
+
+            // API Path: POST /api/v3/users/steam/link
+            // Sent one time, whatever comes back: a 503 answer says how long to wait (RetryAfterSeconds).
+            return await TransportOnce.PostOnceAsync<SteamLinkRequest, User>(_transport, "users/steam/link", request, cancellationToken);
+        }
+
+        /// <summary>
         /// Initiates the forgot password process for a user.
         /// </summary>
         /// <param name="email">The user's email address.</param>

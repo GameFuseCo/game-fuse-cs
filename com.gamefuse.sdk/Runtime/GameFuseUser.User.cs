@@ -33,6 +33,9 @@ namespace GameFuse
             if (!string.IsNullOrEmpty(fresh.Email)) _userData.Email = fresh.Email;
             if (!string.IsNullOrEmpty(fresh.DisplayEmail)) _userData.DisplayEmail = fresh.DisplayEmail;
             if (!string.IsNullOrEmpty(fresh.LastLogin)) _userData.LastLogin = fresh.LastLogin;
+            if (!string.IsNullOrEmpty(fresh.SteamId)) _userData.SteamId = fresh.SteamId;
+            if (!string.IsNullOrEmpty(fresh.SteamName)) _userData.SteamName = fresh.SteamName;
+            if (!string.IsNullOrEmpty(fresh.SteamAvatarUrl)) _userData.SteamAvatarUrl = fresh.SteamAvatarUrl;
             if (fresh.GameUserAttributes != null) _userData.GameUserAttributes = fresh.GameUserAttributes;
             if (fresh.GameUserStoreItems != null) _userData.GameUserStoreItems = fresh.GameUserStoreItems;
             if (fresh.Friends != null) _userData.Friends = fresh.Friends;

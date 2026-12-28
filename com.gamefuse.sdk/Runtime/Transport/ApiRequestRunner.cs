@@ -28,6 +28,9 @@ namespace GameFuse.Transport
 
         /// <summary>The body of the answer as text.</summary>
         public string Body;
+
+        /// <summary>The Retry-After header of the answer, or null when it had none.</summary>
+        public string RetryAfter;
     }
 
     /// <summary>
@@ -39,6 +42,7 @@ namespace GameFuse.Transport
     /// - GET is sent again when no answer came back, or the answer was 408 or 5xx.
     /// - Everything else (POST, PUT, PATCH, DELETE) changes something on the server, so it is sent
     ///   again only when it is certain the request never reached the server.
+    /// - With maxRetryAttempts 0 nothing is sent again (ApiRequestOptions.NoRetry asks for that).
     /// </summary>
     internal static class ApiRequestRunner
     {
@@ -106,7 +110,7 @@ namespace GameFuse.Transport
                         await waitBeforeRetry(retryCount);
                         continue;
                     }
-                    throw ApiErrorReader.ToException(statusCode, response.Body);
+                    throw ApiErrorReader.ToException(statusCode, response.Body, response.RetryAfter);
                 }
 
                 // The server did what was asked. Whatever goes wrong from here on, the request is not sent again.

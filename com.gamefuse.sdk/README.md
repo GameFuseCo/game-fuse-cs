@@ -17,6 +17,7 @@ Everything is in the `GameFuse` namespace. Nothing has to be added to a scene.
 
 Full docs: https://docs.gamefuse.co/C%23%20Unity%203D/getting%20started/
 
+- Sign in with Steam: get a ticket from Steamworks with `SteamUser.GetAuthTicketForWebApi("gamefuse")`, then `GameFuseUser.SignInWithSteamAsync(GameFuseSteam.TicketToHex(ticketBytes, ticketLength))`. Ask Steam for a new ticket for each sign-in and send it straight away. First put your Steam App ID and Steamworks publisher Web API key in the **Steam Integration** tab of your game's page in the GameFuse dashboard (Valve's test App ID 480 does not work). `user.LinkSteamAsync(ticket)` links Steam to a player who signed in by email. `user.GetSteamFriendsAsync()` gives the player's Steam friends who also play your game. When a call fails, the exception's `ApiErrorCode` says why. Example: https://github.com/GameFuseCo/game-fuse-cs#sign-in-with-steam
 - Realtime multiplayer: `GameFuseMultiplayerUnity.Create()`, https://docs.gamefuse.co/Multiplayer/unity%20c%23%20client/
 - Error reports: `GameFuseErrors.CatchErrors()`, https://docs.gamefuse.co/Errors/unity%20c%23/
 - Game files (big files downloaded while the game runs): `GameFuseFiles.Download(path, saveToDevice)`, `GameFuseFiles.GetUrl(path)`, https://docs.gamefuse.co/Game%20Files/loading%20files%20in%20your%20game/

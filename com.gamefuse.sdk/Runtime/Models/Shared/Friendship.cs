@@ -74,6 +74,31 @@ namespace GameFuse.Models.Shared
         /// </summary>
         [JsonProperty("score")]
         public int Score { get; internal set; }
+
+        /// <summary>
+        /// The player's 64-bit Steam ID as text. GameFuse sends it only in the list GetSteamFriendsAsync
+        /// gives: it is null everywhere else (use SteamName or IsSteamUser there).
+        /// </summary>
+        [JsonProperty("steam_id", NullValueHandling = NullValueHandling.Ignore)]
+        public string SteamId { get; internal set; }
+
+        /// <summary>
+        /// The friend's name on Steam. Null when the player has no Steam account.
+        /// </summary>
+        [JsonProperty("steam_name", NullValueHandling = NullValueHandling.Ignore)]
+        public string SteamName { get; internal set; }
+
+        /// <summary>
+        /// The address of the friend's Steam avatar picture. Null when the player has no Steam account.
+        /// </summary>
+        [JsonProperty("steam_avatar_url", NullValueHandling = NullValueHandling.Ignore)]
+        public string SteamAvatarUrl { get; internal set; }
+
+        /// <summary>
+        /// True when this player has a Steam account: SteamId or SteamName is filled.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsSteamUser => !string.IsNullOrEmpty(SteamId) || !string.IsNullOrEmpty(SteamName);
     }
 
     /// <summary>
@@ -110,6 +135,31 @@ namespace GameFuse.Models.Shared
         /// </summary>
         [JsonProperty("score")]
         public int Score { get; internal set; }
+
+        /// <summary>
+        /// The player's 64-bit Steam ID as text. GameFuse sends it only in the list GetSteamFriendsAsync
+        /// gives: it is null everywhere else (use SteamName or IsSteamUser there).
+        /// </summary>
+        [JsonProperty("steam_id", NullValueHandling = NullValueHandling.Ignore)]
+        public string SteamId { get; internal set; }
+
+        /// <summary>
+        /// The friend's name on Steam. Null when the player has no Steam account.
+        /// </summary>
+        [JsonProperty("steam_name", NullValueHandling = NullValueHandling.Ignore)]
+        public string SteamName { get; internal set; }
+
+        /// <summary>
+        /// The address of the friend's Steam avatar picture. Null when the player has no Steam account.
+        /// </summary>
+        [JsonProperty("steam_avatar_url", NullValueHandling = NullValueHandling.Ignore)]
+        public string SteamAvatarUrl { get; internal set; }
+
+        /// <summary>
+        /// True when this player has a Steam account: SteamId or SteamName is filled.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsSteamUser => !string.IsNullOrEmpty(SteamId) || !string.IsNullOrEmpty(SteamName);
         
         /// <summary>
         /// The friendship request's unique identifier.
@@ -191,6 +241,43 @@ namespace GameFuse.Models.Shared
         public FriendsListResponse()
         {
             Friends = new List<Friend>();
+        }
+    }
+
+    /// <summary>
+    /// The player's Steam friends who also play this game.
+    /// </summary>
+    public class SteamFriendsResponse
+    {
+        /// <summary>
+        /// The Steam friends who also play this game, 200 at most. Each one has SteamId, SteamName and
+        /// SteamAvatarUrl. Empty when SteamFriendsUnavailable says why there is no list, or when the
+        /// player's Steam friends list is private.
+        /// </summary>
+        [JsonProperty("steam_friends")]
+        public List<Friend> SteamFriends { get; set; }
+
+        /// <summary>
+        /// True when the player's Steam friends list is private, so Steam did not give it.
+        /// </summary>
+        [JsonProperty("steam_friends_private")]
+        public bool SteamFriendsPrivate { get; set; }
+
+        /// <summary>
+        /// Why there is no Steam friends list, or null when there is one:
+        /// "not_steam_player" (GameFuseSteam.NotSteamPlayer) when the signed-in player has no Steam account,
+        /// "steam_not_set_up" (GameFuseSteam.SteamNotSetUp) when the game has no Steam App ID and Web API key
+        /// on the GameFuse dashboard. SteamFriends is empty in both cases.
+        /// </summary>
+        [JsonProperty("steam_friends_unavailable")]
+        public string SteamFriendsUnavailable { get; set; }
+
+        /// <summary>
+        /// Creates a new SteamFriendsResponse with an empty list.
+        /// </summary>
+        public SteamFriendsResponse()
+        {
+            SteamFriends = new List<Friend>();
         }
     }
 

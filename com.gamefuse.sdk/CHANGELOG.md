@@ -5,6 +5,21 @@ All notable changes to the GameFuse SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-28
+
+### Added
+- Sign in with Steam: `GameFuseUser.SignInWithSteamAsync(ticket)` signs the player in with a Steam session ticket and creates the player on the first sign-in. The game gets the ticket from Steamworks with `GetAuthTicketForWebApi("gamefuse")`; the package does not depend on Steamworks.NET or Facepunch.Steamworks. Ask Steam for a new ticket for each sign-in and send it straight away. The game's Steam App ID and Steamworks publisher Web API key must first be saved in the **Steam Integration** tab of the game page in the GameFuse dashboard. The answer is the player's full data, the same as `SignInAsync` gives; `Email` is empty for a player made by Steam sign-in. A Steam sign-in does not replace the player's token.
+- `user.LinkSteamAsync(ticket)` links a Steam account to a signed-in player, for games that had email players before they added Steam: sign in by email one time, then link. It fills the user's Steam fields. Status 409 with `ApiErrorCode` `steam_already_linked` or `player_already_linked` when the link cannot be made.
+- `GameFuseSteam.TicketToHex(bytes, length)` turns the ticket bytes Steamworks gives into the lowercase hex text `SignInWithSteamAsync` and `LinkSteamAsync` take.
+- `GetSteamFriendsAsync(force)` gives the player's Steam friends who also play the game (`SteamFriends`, 200 at most), says why there is no list (`SteamFriendsUnavailable`: `"not_steam_player"` or `"steam_not_set_up"`) and whether their Steam friends list is private (`SteamFriendsPrivate`). The answer is kept for 60 seconds and calls made at the same time share one request; `force: true` asks GameFuse anyway. The kept answer is dropped on sign-out, on a new sign-in and after `LinkSteamAsync`.
+- `SteamId`, `SteamName`, `SteamAvatarUrl` and `IsSteamUser` on `GameFuseUser`, `User`, `Friend`, `FriendRequest` and `UserRankInfo`. `SteamId` is only filled for the signed-in player and for the players in `SteamFriends`; other players have `SteamName` and `SteamAvatarUrl`. All are null for a player with no Steam account.
+- `GameFuseApiException.ApiErrorCode` is filled from the `code` of an error answer for every kind of exception, also `GameFuseNotAuthenticatedException` (401), `GameFuseForbiddenException` (403) and `GameFuseNotFoundException` (404). The Steam codes are constants in `GameFuseSteam.ErrorCodes`.
+- `GameFuseApiException.RetryAfterSeconds`: the seconds GameFuse asks to wait (the `Retry-After` header of a 503 answer of the Steam calls), or null.
+- `ApiRequestOptions.NoRetry` and `ITransportWithOptions.SendAsync` send one request without sending it again. `GetSteamFriendsAsync` and `LinkSteamAsync` use it: after a 503 answer they are not sent again.
+
+### Changed
+- `UnityWebRequestTransport` is built on the new `ApiTransport`, which holds the part that does not need Unity (HTTP method, JSON body, headers, when a request is sent again). Calls behave as before.
+
 ## [2.3.1] - 2026-12-22
 
 ### Fixed

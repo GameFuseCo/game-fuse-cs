@@ -126,7 +126,8 @@ namespace GameFuse.Transport
 
     /// <summary>
     /// Reads the error text out of a failed answer. The GameFuse API sends errors as plain text
-    /// ("Invalid email or password") or as JSON ({"error": "..."} or {"message": "..."}).
+    /// ("Invalid email or password") or as JSON ({"error": "..."} or {"message": "..."}), and the
+    /// Steam calls add a code that stays the same: {"error": "...", "code": "steam_ticket_refused"}.
     /// </summary>
     internal static class ApiErrorReader
     {
@@ -172,7 +173,10 @@ namespace GameFuse.Transport
         /// <summary>
         /// The exception for a failed answer: its Message is the server's text when there is one.
         /// </summary>
-        public static GameFuseApiException ToException(HttpStatusCode statusCode, string body)
+        /// <param name="statusCode">The HTTP status code of the answer.</param>
+        /// <param name="body">The body of the answer.</param>
+        /// <param name="retryAfter">The Retry-After header of the answer, or null.</param>
+        public static GameFuseApiException ToException(HttpStatusCode statusCode, string body, string retryAfter = null)
         {
             string text = TextFrom(body, out string code);
             string message = string.IsNullOrEmpty(text) ? $"Request failed with status: {statusCode}" : text;
@@ -193,8 +197,22 @@ namespace GameFuse.Transport
                     exception = new GameFuseApiException(message, statusCode, code);
                     break;
             }
+            // Every kind of exception carries the code, also the 401, 403 and 404 ones.
+            exception.ApiErrorCode = code;
+            exception.RetryAfterSeconds = SecondsFrom(retryAfter);
             exception.ResponseBody = body;
             return exception;
+        }
+
+        /// <summary>
+        /// The seconds of a Retry-After header. Null when there is none or it is not a whole number of seconds.
+        /// </summary>
+        public static int? SecondsFrom(string retryAfter)
+        {
+            if (string.IsNullOrEmpty(retryAfter)) return null;
+            int seconds;
+            if (!int.TryParse(retryAfter.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out seconds)) return null;
+            return seconds;
         }
 
         private static string FromToken(JToken token, ref string code)
