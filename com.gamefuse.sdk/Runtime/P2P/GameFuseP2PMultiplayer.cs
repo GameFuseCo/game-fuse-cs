@@ -84,8 +84,11 @@ namespace GameFuse
 
         #region public state
         public bool DispatchImmediately { get; private set; }
-        /// <summary>The player's GameFuse authentication token (null until signed in).</summary>
+        /// <summary>The player's GameFuse authentication token (null until signed in). For a guest
+        /// it is the guest player's token. Send it as the "authentication-token" header to call
+        /// GameFuse's REST routes as this player, for example to read a leaderboard as a guest.</summary>
         public string Token { get; private set; }
+        /// <summary>True when the player is a guest (SignInAsGuest), false after UseToken.</summary>
         public bool IsGuest { get; private set; }
         public bool IsSignedIn { get { return !string.IsNullOrEmpty(Token); } }
         public string ApiUrl { get { return apiUrl; } }

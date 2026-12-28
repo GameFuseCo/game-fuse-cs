@@ -86,6 +86,8 @@ namespace GameFuse.Tests
         public readonly List<int> PlayerCounts = new List<int>();
         public readonly List<GameFuseP2PRound> Rounds = new List<GameFuseP2PRound>();
         public int Reconnecting, Reconnected;
+        public readonly List<GameFuseP2PPlayer> ConnectFailed = new List<GameFuseP2PPlayer>();
+        public readonly List<int> ConnectFailedThreads = new List<int>();
         public string ClosedReason, ClosedDetail;
         public readonly List<int> Threads = new List<int>();
 
@@ -99,7 +101,51 @@ namespace GameFuse.Tests
             session.OnRound(round => Rounds.Add(round));
             session.OnReconnecting(() => Reconnecting++);
             session.OnReconnected(() => Reconnected++);
+            session.OnConnectFailed(player => { ConnectFailed.Add(player); ConnectFailedThreads.Add(System.Threading.Thread.CurrentThread.ManagedThreadId); });
             session.OnClosed((reason, detail) => { ClosedReason = reason; ClosedDetail = detail; });
+        }
+    }
+
+    /// <summary>Peer connections for a player who cannot connect, as behind a strict NAT or a VPN.
+    /// While Stuck is true each new connection's offer never comes, so the player is in the room
+    /// (and keeps calling GameFuse) but no connection to the host opens. Set Stuck to false and
+    /// call Release(): the tries that were waiting fail, and the next try is a real connection.</summary>
+    public class StuckPeerFactory : IGameFuseP2PPeerFactory
+    {
+        public volatile bool Stuck = true;
+        private readonly IGameFuseP2PPeerFactory real;
+        private readonly List<StuckPeer> waiting = new List<StuckPeer>();
+
+        public StuckPeerFactory(IGameFuseP2PPeerFactory real)
+        {
+            this.real = real;
+        }
+
+        public IGameFuseP2PPeer Create(IList<GameFuseP2PIceServer> iceServers)
+        {
+            if (!Stuck) return real.Create(iceServers);
+            var peer = new StuckPeer();
+            lock (waiting) waiting.Add(peer);
+            return peer;
+        }
+
+        public void Release()
+        {
+            List<StuckPeer> all;
+            lock (waiting) { all = new List<StuckPeer>(waiting); waiting.Clear(); }
+            foreach (var peer in all) peer.Close();
+        }
+
+        private sealed class StuckPeer : IGameFuseP2PPeer
+        {
+            private readonly TaskCompletionSource<string> offer = new TaskCompletionSource<string>();
+            public Action<string> OnState { get; set; }
+            public Action<string> OnMessage { get; set; }
+            public Task<string> CreateOffer() { return offer.Task; }
+            public Task<string> CreateAnswer(string offerSdp) { return offer.Task; }
+            public Task SetAnswer(string answerSdp) { return Task.CompletedTask; }
+            public void Send(string text) { }
+            public void Close() { offer.TrySetException(new InvalidOperationException("This connection is stuck.")); }
         }
     }
 

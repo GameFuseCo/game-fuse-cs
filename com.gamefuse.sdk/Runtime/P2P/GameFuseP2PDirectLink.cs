@@ -17,6 +17,7 @@ namespace GameFuse
         private const int DisconnectedMs = 5000;   // a connection "disconnected" this long is lost
         private const int NoSyncMs = 30000;        // GameFuse not reached this long: lost
         private const int FlushMs = 500;           // a connection stays open this long after a "bye" is sent on it
+        private const int ConnectFailedMs = 20000; // the host: a player in the room this long with no open connection could not connect
 
         private sealed class Client
         {
@@ -64,6 +65,8 @@ namespace GameFuse
 
         // as the host
         private readonly Dictionary<long, Client> clients = new Dictionary<long, Client>();
+        private readonly Dictionary<long, long> waitingSinceMs = new Dictionary<long, long>(); // in the room and present, with no open connection: since when
+        private readonly HashSet<long> connectFailedSaid = new HashSet<long>();                // the game was told; not again until they have connected
 
         public GameFuseP2PDirectLink(GameFuseP2PMultiplayer owner, GameFuseP2PSession session, IDictionary<string, object> config, IDictionary<string, object> room)
         {
@@ -228,6 +231,7 @@ namespace GameFuse
                     }
                     if (stopped) return;
                     long now = clock.ElapsedMilliseconds;
+                    if (lastOk) CheckConnectFailed(now);
                     if (lost && now - lostAtMs > options.ReconnectSeconds * 1000)
                     {
                         session.LinkClosed("lost", CouldNotConnect);
@@ -368,6 +372,8 @@ namespace GameFuse
                     else
                     {
                         if (wasHost) DropClients();
+                        waitingSinceMs.Clear(); // only the host tells of a player who could not connect
+                        connectFailedSaid.Clear();
                         if ((wasHost || wasOpen) && !lost)
                         {
                             // the host changed under me: connect to the new one
@@ -656,6 +662,8 @@ namespace GameFuse
                         if (client.Open) return;
                         client.Open = true;
                         client.Disconnects++;
+                        waitingSinceMs.Remove(client.Id); // connected: if they get stuck later, the 20 seconds start again
+                        connectFailedSaid.Remove(client.Id);
                         HostPlayers();
                         session.LinkClientOpen(client.Id);
                         return;
@@ -733,6 +741,48 @@ namespace GameFuse
             foreach (var client in clients.Values) ClosePeer(client.Peer);
             clients.Clear();
             Wake();
+        }
+
+        // The host: a player who has been in the room and present for 20 seconds, and whose
+        // connection to me never opened in that time, could not connect (a strict NAT, a VPN).
+        // The game is told once; again only when they have connected and then cannot once more.
+        // Looked at after each sync answer: the host keeps calling while someone is not connected.
+        private void CheckConnectFailed(long now)
+        {
+            if (!isHost) return;
+            var inRoom = new HashSet<long>();
+            foreach (var item in roomPlayers)
+            {
+                var map = item as IDictionary<string, object>;
+                if (map == null) continue;
+                long id = GameFuseRoomPlayer.ToLong(GameFuseMultiplayerBridgeEvents.Get(map, "id"));
+                if (id == meId) continue;
+                inRoom.Add(id);
+                Client client;
+                if (clients.TryGetValue(id, out client) && client.Open)
+                {
+                    waitingSinceMs.Remove(id);
+                    connectFailedSaid.Remove(id);
+                    continue;
+                }
+                if (!IsPresent(map))
+                {
+                    waitingSinceMs.Remove(id); // GameFuse has not seen them lately: the 20 seconds start again when it does
+                    continue;
+                }
+                long since;
+                if (!waitingSinceMs.TryGetValue(id, out since))
+                {
+                    waitingSinceMs[id] = now;
+                }
+                else if (now - since >= ConnectFailedMs && connectFailedSaid.Add(id))
+                {
+                    session.LinkConnectFailed(id);
+                }
+            }
+            // a player who left the room
+            foreach (var id in new List<long>(waitingSinceMs.Keys)) if (!inRoom.Contains(id)) waitingSinceMs.Remove(id);
+            connectFailedSaid.IntersectWith(inRoom);
         }
         #endregion
 

@@ -292,7 +292,7 @@ Make the client with `GameFuseP2PMultiplayerUnity.Create()` (it reads `GameFuseS
 | `SetState(state)`, `UpdateState(patch)` | Host only: replace the shared state, or change part of it (a `null` value removes a key). |
 | `Lock()`, `Kick(playerId, reason)`, `End(results, metadata)` | Host only: let nobody else join, remove a player, end the session and save each player's score and place to their game round. |
 | `Leave()` | Leave. If you were the host, another player becomes the host and keeps the state. |
-| `OnPlayers`, `OnHost`, `OnMessage`, `OnState`, `OnRound`, `OnReconnecting`, `OnReconnected`, `OnClosed` | Events. Each returns an `Action` that removes the listener. `OnClosed` gives `"ended"`, `"kicked"`, `"left"`, `"lost"` or `"no_match"`. |
+| `OnPlayers`, `OnHost`, `OnMessage`, `OnState`, `OnRound`, `OnReconnecting`, `OnReconnected`, `OnConnectFailed`, `OnClosed` | Events. Each returns an `Action` that removes the listener. `OnClosed` gives `"ended"`, `"kicked"`, `"left"`, `"lost"` or `"no_match"`. `OnConnectFailed(player)` fires on the host only: the player was matched but could not connect to it in 20 seconds (P2P setup only, not relay). |
 
 Once the players are connected, their games stop calling GameFuse: messages and state go between the players only. A game calls GameFuse again when a connection drops (to get back), and when the host locks, kicks or ends.
 

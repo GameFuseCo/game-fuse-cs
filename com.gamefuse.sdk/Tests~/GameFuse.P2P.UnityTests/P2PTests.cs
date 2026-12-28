@@ -761,6 +761,73 @@ namespace GameFuse.Tests
         }
 
         [UnityTest]
+        public IEnumerator Direct_APlayerWhoCannotConnectIsToldToTheHostOnce_AndAgainOnlyAfterTheyConnectedAndGotStuckAgain()
+        {
+            if (!Direct) Assert.Ignore("With relay there are no direct connections that can fail.");
+            return P2PTestRun.Async(async () =>
+            {
+                // b's connections are stuck: it is in the room and calls GameFuse, but no connection to the host opens
+                var stuck = new StuckPeerFactory(GameFuseP2PMultiplayerUnity.UnityOptions(new GameFuseP2POptions { GameId = P2PTestStack.DirectGameId }).PeerFactory);
+                var a = Record(await (await Guest()).CreateRoom(maxPlayers: 3));
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var b = Record(await (await Guest(o => { o.PeerFactory = stuck; o.ConnectTries = 1000; o.ReconnectSeconds = 300; })).JoinRoom(a.Session.Code));
+                var c = Record(await (await Guest()).JoinRoom(a.Session.Code));
+                long bId = b.Session.Me.Id, cId = c.Session.Me.Id;
+                await P2PTestRun.Until(() => a.Session.Players.Count == 3 && a.Session.Players.Single(p => p.Id == cId).Connected, "the host sees c connected");
+                Assert.IsFalse(a.Session.Players.Single(p => p.Id == bId).Connected);
+                Assert.AreEqual(0, a.ConnectFailed.Count, "not before the 20 seconds are over");
+
+                await P2PTestRun.Until(() => a.ConnectFailed.Count > 0, "the host is told that b could not connect", 40);
+                Assert.GreaterOrEqual(clock.ElapsedMilliseconds, 20000, "after 20 seconds, not sooner");
+                Assert.AreEqual(bId, a.ConnectFailed[0].Id);
+                Assert.AreEqual(b.Session.Me.Name, a.ConnectFailed[0].Name);
+                Assert.AreEqual(1, a.ConnectFailed[0].Seat);
+                Assert.IsFalse(a.ConnectFailed[0].Connected);
+                Assert.AreEqual(System.Threading.Thread.CurrentThread.ManagedThreadId, a.ConnectFailedThreads[0], "the event runs on the main thread");
+
+                await P2PTestRun.Wait(4000); // b is still stuck, and the host still calls GameFuse
+                Assert.AreEqual(1, a.ConnectFailed.Count, "once for a player, not on every call");
+                Assert.IsFalse(a.Session.IsClosed);
+                Assert.IsNull(b.ClosedReason, "the player who cannot connect is still in the session");
+
+                // b connects after all: nothing more is told
+                stuck.Stuck = false;
+                stuck.Release();
+                await P2PTestRun.Until(() => a.Session.Players.All(p => p.Connected), "b connects", 30);
+                Assert.AreEqual(1, a.ConnectFailed.Count);
+
+                // b connected and then gets stuck again: the host is told once more, after another 20 seconds
+                stuck.Stuck = true;
+                clock.Restart();
+                b.Session.DropConnections();
+                await P2PTestRun.Until(() => a.ConnectFailed.Count > 1, "the host is told again", 40);
+                Assert.GreaterOrEqual(clock.ElapsedMilliseconds, 20000);
+                Assert.AreEqual(bId, a.ConnectFailed[1].Id);
+                await P2PTestRun.Wait(2000);
+                Assert.AreEqual(2, a.ConnectFailed.Count);
+
+                Assert.IsTrue(a.Session.IsHost, "the host did not change");
+                Assert.AreEqual(0, b.ConnectFailed.Count, "clients are never told");
+                Assert.AreEqual(0, c.ConnectFailed.Count);
+                Assert.IsTrue(a.ConnectFailed.All(p => p.Id == bId), "never for c, who connected in time, nor for the host itself");
+            }, 150);
+        }
+
+        [UnityTest]
+        public IEnumerator PlayersWhoConnectAreNeverToldAsConnectFailed()
+        {
+            return P2PTestRun.Async(async () =>
+            {
+                var room = await Room(2, 3); // one seat free, so a direct host keeps calling GameFuse
+                SessionRecorder a = room[0], b = room[1];
+                await P2PTestRun.Wait(23000); // longer than the 20 seconds
+                Assert.AreEqual(0, a.ConnectFailed.Count, "the host: everyone connected in time (and with relay the event never fires)");
+                Assert.AreEqual(0, b.ConnectFailed.Count, "a client is never told");
+                Assert.IsTrue(a.Session.Players.All(p => p.Connected));
+            });
+        }
+
+        [UnityTest]
         public IEnumerator Direct_ARoundMadeLaterReachesAConnectedClientFromTheHost()
         {
             if (!Direct) Assert.Ignore("With relay the room tells the round.");

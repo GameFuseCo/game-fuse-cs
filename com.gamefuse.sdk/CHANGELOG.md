@@ -5,6 +5,12 @@ All notable changes to the GameFuse SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.1] - 2026-12-28
+
+### Added
+- P2P Multiplayer: `session.OnConnectFailed(player => ...)`. It tells the host's game that a player was matched but could not connect to it (a strict network or a VPN can block direct connections). It fires on the host only, once for a player who has been in the session and present for 20 seconds without their connection to the host opening, and again for the same player only if they connected later and then cannot once more. It does not fire for a player who connects within 20 seconds, for the host, on clients, or when the game is set to relay. The player stays in `session.Players` with `Connected` false: the host can wait, or `Kick` them. The JavaScript SDK has the same event, `connect_failed`.
+- Doc comments on `GameFuseP2PMultiplayer.Token` and `IsGuest`. `Token` is the player's authentication token, for a guest too: send it as the `authentication-token` header to call GameFuse's REST routes as that player, for example to read a leaderboard as a guest.
+
 ## [2.4.0] - 2026-12-28
 
 ### Added

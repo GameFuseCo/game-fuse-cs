@@ -167,6 +167,7 @@ namespace GameFuse
     ///   OnRound(round)                 GameFuse made the game round, or added a player to it
     ///   OnReconnecting()               lost the host; getting back, or changing host
     ///   OnReconnected()
+    ///   OnConnectFailed(player)        host only: a player was matched but could not connect to you
     ///   OnClosed(reason, detail)       reason: "ended" | "kicked" | "left" | "lost" | "no_match"
     ///
     /// Messages, and the latest host, players, state, round and close, that arrive before a
@@ -212,6 +213,7 @@ namespace GameFuse
         private readonly List<Action<GameFuseP2PRound>> roundListeners = new List<Action<GameFuseP2PRound>>();
         private readonly List<Action> reconnectingListeners = new List<Action>();
         private readonly List<Action> reconnectedListeners = new List<Action>();
+        private readonly List<Action<GameFuseP2PPlayer>> connectFailedListeners = new List<Action<GameFuseP2PPlayer>>();
         private readonly List<Action<string, string>> closedListeners = new List<Action<string, string>>();
         // What nobody heard yet, kept for the first listener.
         private readonly object listenerLock = new object();
@@ -334,6 +336,16 @@ namespace GameFuse
         public Action OnReconnected(Action listener)
         {
             return Add(reconnectedListeners, listener);
+        }
+
+        /// <summary>(player): on the host only, with Transport "direct". The player was matched and
+        /// has been in the session for 20 seconds, but their connection to you never opened (a strict
+        /// network or a VPN can block direct connections). Fired once for that player; again only if
+        /// they connect later and then cannot once more. The player is still in Players, with
+        /// Connected false: you can wait, or Kick them and play on without them.</summary>
+        public Action OnConnectFailed(Action<GameFuseP2PPlayer> listener)
+        {
+            return Add(connectFailedListeners, listener);
         }
 
         /// <summary>(reason, detail). reason is "ended" (the host ended the session), "kicked",
@@ -671,6 +683,17 @@ namespace GameFuse
                 if (reconnecting) return;
                 reconnecting = true;
                 owner.Post(() => { foreach (var l in Snapshot(reconnectingListeners)) Call(l); });
+            }
+        }
+
+        /// <summary>Direct, on the host: a player has been in the room for 20 seconds and could not connect.</summary>
+        internal void LinkConnectFailed(long playerId)
+        {
+            lock (Gate)
+            {
+                if (closed || !isHost || playerId == me.Id) return;
+                var player = PlayerLocked(playerId);
+                owner.Post(() => { foreach (var l in Snapshot(connectFailedListeners)) Call(() => l(player)); });
             }
         }
 
