@@ -5,6 +5,26 @@ All notable changes to the GameFuse SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-28
+
+### Added
+- P2P Multiplayer: `GameFuseP2PMultiplayer` and `GameFuseP2PSession`. GameFuse matches the players and makes the game round; the players then send game data straight to each other. One player's game is the host and holds the shared state. No room code is uploaded and there is no multiplayer server to pay for. Make the client with `GameFuseP2PMultiplayerUnity.Create()`, then `JoinQueue`, `CreateRoom` or `JoinRoom`.
+  - Messages: `Send` (to the host), `SendTo` (one player), `Broadcast` (everyone else). Shared state, changed by the host only: `SetState`, `UpdateState`. Host only: `Lock`, `Kick`, `End` (saves each player's score and place to their game round).
+  - Events: `OnPlayers`, `OnHost`, `OnMessage`, `OnState`, `OnRound`, `OnReconnecting`, `OnReconnected`, `OnClosed`.
+  - When the host leaves or is lost, another player becomes the host and keeps the state.
+  - Players connect with WebRTC when the game's Multiplayer tab is set to P2P. For that, add Unity's `com.unity.webrtc` package (Package Manager > + > Add package by name). The SDK works without it; joining a P2P game then says to add it. WebGL builds use the browser's own connections and do not need the package.
+  - When the Multiplayer tab is set to relay, the same code runs with every message passed on by the GameFuse multiplayer server. Nothing more to install. Every player's `Options` are in `session.Players` with relay too (`GameFuseRoomPlayer` has `Options` as well).
+  - Once the players are connected, their games stop calling GameFuse: a client calls it only while it has no connection to the host, and the host only while the session still takes players or a player is not connected. A game round made later reaches the connected players from the host.
+  - A client that missed a state change asks the host for the whole state. A message longer than 64 KB is dropped by whoever gets it.
+  - Errors are `GameFuseMultiplayerException` with a `Code`: `no_direct` (a P2P game in a build without `com.unity.webrtc`), `not_host` (a host-only call on a player who is not the host), `plan_limit` (the game's plan has no P2P matchmaking left this month), and GameFuse's other reasons (`not_enabled`, `wrong_setup`, `country_not_allowed`, `not_found`, `full`, `busy`).
+  - When `End` fails, its task fails and the session stays open. `Kick` tells the player first, then GameFuse.
+  - When the application quits, each session leaves and closes its connections, so the other players get a new host at once. A client you made yourself can call `GameFuseP2PMultiplayer.Quit()`.
+  - The `com.unity.webrtc` package is used from version 3.0.0.
+- Tests of P2P Multiplayer inside Unity (`Tests~/GameFuse.P2P.UnityTests`, run with `Tests~/run-p2p-unity-tests.sh`), with a JavaScript player (`Tests~/p2p-interop-node-player.mjs`), and in a WebGL build (`Tests~/GameFuse.P2P.WebGLTest`, `Tests~/run-p2p-webgl-test.mjs`).
+
+### Fixed
+- Multiplayer in WebGL builds: the SDK looked for the browser client (`gameFuseMultiplayer.js`) as `window.GameFuseMultiplayer`, but a class from a `<script>` tag is not a property of `window`, so the client was not found in the browser. It is now looked up by its name.
+
 ## [2.3.1] - 2026-12-22
 
 ### Fixed

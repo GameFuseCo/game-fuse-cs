@@ -20,6 +20,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Runtime/Multiplayer/*.cs" Link="Multiplayer/%(Filename)%(Extension)" />
+    <!-- P2P Multiplayer's core (the session, both transports, the calls to GameFuse): no Unity types. Runtime/P2P/Unity is left out. -->
+    <Compile Include="../../Runtime/P2P/*.cs" Link="P2P/%(Filename)%(Extension)" />
     <Compile Include="../../Runtime/Errors/*.cs" Link="Errors/%(Filename)%(Extension)" />
     <Compile Include="../../Runtime/Files/*.cs" Link="Files/%(Filename)%(Extension)" />
     <Compile Include="../../Runtime/Exceptions/*.cs" Link="Exceptions/%(Filename)%(Extension)" />

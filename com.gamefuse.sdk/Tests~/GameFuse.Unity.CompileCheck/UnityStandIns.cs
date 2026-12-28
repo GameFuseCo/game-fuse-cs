@@ -30,6 +30,14 @@ namespace UnityEngine
     }
     public class Coroutine { }
     public class YieldInstruction { }
+    public class CustomYieldInstruction : IEnumerator
+    {
+        public virtual bool keepWaiting { get { return false; } }
+        public object Current { get { return null; } }
+        public bool MoveNext() { return keepWaiting; }
+        public void Reset() { }
+    }
+    public class WaitForSecondsRealtime : CustomYieldInstruction { public WaitForSecondsRealtime(float time) { } }
     public class AsyncOperation : YieldInstruction
     {
         public bool isDone { get { return true; } }

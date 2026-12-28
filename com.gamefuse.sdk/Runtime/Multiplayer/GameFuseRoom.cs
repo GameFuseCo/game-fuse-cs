@@ -14,25 +14,30 @@ namespace GameFuse
         public int Seat { get; private set; }
         /// <summary>False while their connection is down and their seat is held. Always true for room.Me.</summary>
         public bool Connected { get; private set; }
+        /// <summary>What the player passed as options when joining, when the room code tells it
+        /// (GameFuse's relay room does). Never null; empty when the room does not say.</summary>
+        public IDictionary<string, object> Options { get; private set; }
 
-        public GameFuseRoomPlayer(long id, string name, int seat, bool connected)
+        public GameFuseRoomPlayer(long id, string name, int seat, bool connected, IDictionary<string, object> options = null)
         {
             Id = id;
             Name = name;
             Seat = seat;
             Connected = connected;
+            Options = options ?? new Dictionary<string, object>();
         }
 
         internal static GameFuseRoomPlayer From(object value)
         {
             var map = value as IDictionary<string, object>;
             if (map == null) return null;
-            object id, name, seat, connected;
+            object id, name, seat, connected, options;
+            map.TryGetValue("options", out options);
             map.TryGetValue("id", out id);
             map.TryGetValue("name", out name);
             map.TryGetValue("seat", out seat);
             bool isConnected = !map.TryGetValue("connected", out connected) || !(connected is bool) || (bool)connected;
-            return new GameFuseRoomPlayer(ToLong(id), name as string, (int)ToLong(seat), isConnected);
+            return new GameFuseRoomPlayer(ToLong(id), name as string, (int)ToLong(seat), isConnected, options as IDictionary<string, object>);
         }
 
         internal static long ToLong(object value)
@@ -216,6 +221,15 @@ namespace GameFuse
         /// <summary>For tests: drops the socket as a lost connection would (no goodbye).</summary>
         internal void DropConnection()
         {
+            var connection = inner;
+            if (connection != null) connection.Abort();
+        }
+
+        /// <summary>For tests: the game is gone. Drops the socket with no goodbye and does not come back.</summary>
+        internal void Abandon()
+        {
+            lock (stateLock) closed = true;
+            reconnecting = false;
             var connection = inner;
             if (connection != null) connection.Abort();
         }

@@ -13,8 +13,15 @@ var GameFuseMultiplayerWebGL = {
     rooms: {},
     nextRoom: 1,
 
+    // The browser client's class. A class in a <script> tag is a global name but not a property of
+    // window, so it is looked up by name first.
+    client: function () {
+      if (typeof GameFuseMultiplayer !== "undefined") return GameFuseMultiplayer;
+      return typeof window !== "undefined" ? window.GameFuseMultiplayer : undefined;
+    },
+
     load: function () {
-      if (typeof window !== "undefined" && window.GameFuseMultiplayer) return Promise.resolve();
+      if (GFMP.client()) return Promise.resolve();
       if (!GFMP.loading) {
         GFMP.loading = new Promise(function (resolve, reject) {
           var tag = document.createElement("script");
@@ -64,7 +71,9 @@ var GameFuseMultiplayerWebGL = {
   GameFuseMP_Create: function (clientId, optionsPtr) {
     var options = JSON.parse(UTF8ToString(optionsPtr));
     GFMP.clients[clientId] = GFMP.load().then(function () {
-      return new window.GameFuseMultiplayer({
+      var Client = GFMP.client();
+      if (!Client) throw new Error("The GameFuse multiplayer client was loaded from " + GFMP.script + " but did not define GameFuseMultiplayer.");
+      return new Client({
         apiUrl: options.apiUrl, gameId: options.gameId, gameToken: options.gameToken, autoReconnect: options.autoReconnect,
       });
     });
