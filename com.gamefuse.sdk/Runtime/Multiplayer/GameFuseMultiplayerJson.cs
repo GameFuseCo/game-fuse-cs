@@ -12,6 +12,47 @@ namespace GameFuse
     /// List&lt;object&gt;, Dictionary&lt;string, object&gt;), which the package's
     /// Boomlagoon JSONObject cannot write, and it has no UnityEngine dependency.
     /// </summary>
+    /// <summary>A value that is already written as JSON. Serialize puts the text in as it is, so
+    /// a value that was written once (to measure it) is not written again when it is sent.</summary>
+    internal sealed class GameFuseMultiplayerJsonText
+    {
+        public readonly string Json;
+        private object value;
+        private bool parsed;
+
+        public GameFuseMultiplayerJsonText(string json)
+        {
+            Json = json;
+        }
+
+        public GameFuseMultiplayerJsonText(string json, object value)
+        {
+            Json = json;
+            this.value = value;
+            parsed = true;
+        }
+
+        /// <summary>The value read back from the text (read once, then kept).</summary>
+        public object Value
+        {
+            get
+            {
+                if (!parsed)
+                {
+                    value = GameFuseMultiplayerJson.Parse(Json);
+                    parsed = true;
+                }
+                return value;
+            }
+        }
+
+        public static object Plain(object value)
+        {
+            var text = value as GameFuseMultiplayerJsonText;
+            return text != null ? text.Value : value;
+        }
+    }
+
     public static class GameFuseMultiplayerJson
     {
         #region write
@@ -29,6 +70,9 @@ namespace GameFuse
             {
                 case null:
                     output.Append("null");
+                    return;
+                case GameFuseMultiplayerJsonText text:
+                    output.Append(text.Json); // already JSON: written as it is
                     return;
                 case bool b:
                     output.Append(b ? "true" : "false");

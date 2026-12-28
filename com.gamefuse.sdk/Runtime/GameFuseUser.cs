@@ -14,6 +14,7 @@ using GameFuse.Models.Shared;
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("GameFuse.Tests.Editor")]
+[assembly: InternalsVisibleTo("GameFuse.P2P.Tests")]
 namespace GameFuse
 {
     /// <summary>

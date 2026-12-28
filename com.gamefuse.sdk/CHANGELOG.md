@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.4.0] - 2026-12-28
 
 ### Added
+- P2P Multiplayer: `GameFuseP2PMultiplayer` and `GameFuseP2PSession`. GameFuse matches the players and makes the game round; the players then send game data straight to each other. One player's game is the host and holds the shared state. No room code is uploaded and there is no multiplayer server to pay for. Make the client with `GameFuseP2PMultiplayerUnity.Create()`, then `JoinQueue`, `CreateRoom` or `JoinRoom`.
+  - Messages: `Send` (to the host), `SendTo` (one player), `Broadcast` (everyone else). Shared state, changed by the host only: `SetState`, `UpdateState`. Host only: `Lock`, `Kick`, `End` (saves each player's score and place to their game round).
+  - Events: `OnPlayers`, `OnHost`, `OnMessage`, `OnState`, `OnRound`, `OnReconnecting`, `OnReconnected`, `OnClosed`.
+  - When the host leaves or is lost, another player becomes the host and keeps the state.
+  - Players connect with WebRTC when the game's Multiplayer tab is set to P2P. For that, add Unity's `com.unity.webrtc` package (Package Manager > + > Add package by name). The SDK works without it; joining a P2P game then says to add it. WebGL builds use the browser's own connections and do not need the package.
+  - When the Multiplayer tab is set to relay, the same code runs with every message passed on by the GameFuse multiplayer server. Nothing more to install. Every player's `Options` are in `session.Players` with relay too (`GameFuseRoomPlayer` has `Options` as well).
+  - Once the players are connected, their games stop calling GameFuse: a client calls it only while it has no connection to the host, and the host only while the session still takes players or a player is not connected. A game round made later reaches the connected players from the host.
+  - A client that missed a state change asks the host for the whole state. A message longer than 64 KB is dropped by whoever gets it.
+  - Errors are `GameFuseMultiplayerException` with a `Code`: `no_direct` (a P2P game in a build without `com.unity.webrtc`), `not_host` (a host-only call on a player who is not the host), `plan_limit` (the game's plan has no P2P matchmaking left this month), and GameFuse's other reasons (`not_enabled`, `wrong_setup`, `country_not_allowed`, `not_found`, `full`, `busy`).
+  - When `End` fails, its task fails and the session stays open. `Kick` tells the player first, then GameFuse.
+  - When the application quits, each session leaves and closes its connections, so the other players get a new host at once. A client you made yourself can call `GameFuseP2PMultiplayer.Quit()`.
+  - The `com.unity.webrtc` package is used from version 3.0.0.
+- Tests of P2P Multiplayer inside Unity (`Tests~/GameFuse.P2P.UnityTests`, run with `Tests~/run-p2p-unity-tests.sh`), with a JavaScript player (`Tests~/p2p-interop-node-player.mjs`), and in a WebGL build (`Tests~/GameFuse.P2P.WebGLTest`, `Tests~/run-p2p-webgl-test.mjs`).
 - Sign in with Steam: `GameFuseUser.SignInWithSteamAsync(ticket)` signs the player in with a Steam session ticket and creates the player on the first sign-in. The game gets the ticket from Steamworks with `GetAuthTicketForWebApi("gamefuse")`; the package does not depend on Steamworks.NET or Facepunch.Steamworks. Ask Steam for a new ticket for each sign-in and send it straight away. The game's Steam App ID and Steamworks publisher Web API key must first be saved in the **Steam Integration** tab of the game page in the GameFuse dashboard. The answer is the player's full data, the same as `SignInAsync` gives; `Email` is empty for a player made by Steam sign-in. A Steam sign-in does not replace the player's token.
 - `user.LinkSteamAsync(ticket)` links a Steam account to a signed-in player, for games that had email players before they added Steam: sign in by email one time, then link. It fills the user's Steam fields. Status 409 with `ApiErrorCode` `steam_already_linked` or `player_already_linked` when the link cannot be made.
 - `GameFuseSteam.TicketToHex(bytes, length)` turns the ticket bytes Steamworks gives into the lowercase hex text `SignInWithSteamAsync` and `LinkSteamAsync` take.
@@ -19,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `UnityWebRequestTransport` is built on the new `ApiTransport`, which holds the part that does not need Unity (HTTP method, JSON body, headers, when a request is sent again). Calls behave as before.
+
+### Fixed
+- Multiplayer in WebGL builds: the SDK looked for the browser client (`gameFuseMultiplayer.js`) as `window.GameFuseMultiplayer`, but a class from a `<script>` tag is not a property of `window`, so the client was not found in the browser. It is now looked up by its name.
 
 ## [2.3.1] - 2026-12-22
 

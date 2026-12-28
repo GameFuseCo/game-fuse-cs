@@ -59,7 +59,48 @@ namespace GameFuse
         private void Update()
         {
             for (int i = 0; i < clients.Count; i++) clients[i].DispatchEvents();
+            for (int i = 0; i < p2pClients.Count; i++) p2pClients[i].DispatchEvents();
         }
+
+        #region P2P Multiplayer
+        private readonly List<GameFuseP2PMultiplayer> p2pClients = new List<GameFuseP2PMultiplayer>();
+
+        internal static GameFuseMultiplayerDispatcher Instance
+        {
+            get
+            {
+                EnsureExists();
+                return _instance;
+            }
+        }
+
+        internal static void Register(GameFuseP2PMultiplayer client)
+        {
+            EnsureExists();
+            if (!_instance.p2pClients.Contains(client)) _instance.p2pClients.Add(client);
+        }
+
+        // The game is closing: every P2P session leaves and closes its connections.
+        private void OnApplicationQuit()
+        {
+            foreach (var client in new List<GameFuseP2PMultiplayer>(p2pClients))
+            {
+                try { client.Quit(); } catch (System.Exception) { }
+            }
+        }
+
+        /// <summary>Stops pumping events for a P2P client you no longer use.</summary>
+        public static void Unregister(GameFuseP2PMultiplayer client)
+        {
+            if (_instance != null) _instance.p2pClients.Remove(client);
+        }
+
+        /// <summary>WebGL: answers and events of the browser's peer connections, from GameFuseP2PWebGL.jslib (Unity's SendMessage calls this).</summary>
+        public void OnP2PPeerEvent(string json)
+        {
+            GameFuseP2PBrowserPeers.Receive(json);
+        }
+        #endregion
 
         /// <summary>WebGL: answers and room events from GameFuseMultiplayerWebGL.jslib (Unity's SendMessage calls this).</summary>
         public void OnBridgeEvent(string json)
