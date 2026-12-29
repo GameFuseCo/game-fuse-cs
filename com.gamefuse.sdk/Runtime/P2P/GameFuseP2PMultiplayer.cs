@@ -20,46 +20,23 @@ namespace GameFuse
         public bool DispatchImmediately = false;
         /// <summary>Called when one of your event listeners throws. Default: written to Console.Error.</summary>
         public Action<Exception> OnListenerError;
-        /// <summary>Transport "direct": your own STUN and TURN servers. Null: the list GameFuse gives.</summary>
-        public IList<GameFuseP2PIceServer> IceServers;
-        /// <summary>Transport "direct": what makes the peer connections. GameFuseP2PMultiplayerUnity.Create()
-        /// sets it (the com.unity.webrtc package, or the browser in WebGL builds).</summary>
-        public IGameFuseP2PPeerFactory PeerFactory;
         /// <summary>How GameFuse is called. Null: HttpClient.</summary>
         public IGameFuseP2PHttp Http;
         /// <summary>How to wait a number of milliseconds. Null: Task.Delay (which never finishes in Unity WebGL builds).</summary>
         public Func<int, Task> Delay;
-        /// <summary>Transport "relay" in Unity WebGL builds: the bridge of the multiplayer client it runs on.</summary>
+        /// <summary>Unity WebGL builds: the bridge of the multiplayer client it runs on (the browser's WebSocket and fetch).</summary>
         public IGameFuseMultiplayerBridge Bridge;
-        /// <summary>Transport "direct": how long a queue session waits alone before it closes with
-        /// "no_match". (With "relay" the multiplayer server does this, after 180 seconds.)</summary>
-        public double QueueWaitSeconds = 180;
-
-        // The times of P2P-CONTRACT.md section 2. Only tests change them.
-        /// <summary>Milliseconds between sync calls while players are connecting (fast) and while the
-        /// session still takes players (open): 0 uses what GameFuse says (1000, 2000).</summary>
-        public int SyncFastMs, SyncOpenMs;
-        /// <summary>No longer used: connected players do not call GameFuse at all.</summary>
-        [Obsolete("No longer used: connected players do not call GameFuse.")]
-        public int SyncIdleMs;
-        /// <summary>How long one try to connect to the host may take.</summary>
-        public double ConnectSeconds = 15;
-        /// <summary>How many tries to connect to the host before the session closes with "lost".</summary>
-        public int ConnectTries = 3;
-        /// <summary>How long after losing the host the session keeps trying before it closes with "lost".</summary>
-        public double ReconnectSeconds = 30;
     }
 
     /// <summary>Class <c>GameFuseP2PMultiplayer</c> is the P2P Multiplayer client. GameFuse
-    /// matches the players and makes the game round; the players then send game data to each
-    /// other. One player's game is the host. No room code is uploaded and no multiplayer server
-    /// runs the game.
+    /// matches the players and makes the game round. One player's game is the host: it holds
+    /// the shared state and the other players' games talk to it. Every message passes through
+    /// a GameFuse multiplayer server that only forwards it, so there is no room code to upload
+    /// and it works on every network.
     ///
     /// Sign in (as a guest, or with a signed-in GameFuse user's token), then JoinQueue,
-    /// CreateRoom or JoinRoom to get a GameFuseP2PSession. GameFuse says how the players are
-    /// connected: "direct" (WebRTC data channels) when the game's Multiplayer tab is set to
-    /// P2P, "relay" (through the GameFuse multiplayer server) when it is set to relay. Game
-    /// code is the same for both.
+    /// CreateRoom or JoinRoom to get a GameFuseP2PSession. Choose P2P Multiplayer on the game's
+    /// Multiplayer tab first.
     ///
     /// Plain C# with no UnityEngine dependency; in Unity use GameFuseP2PMultiplayerUnity.Create().</summary>
     public class GameFuseP2PMultiplayer
@@ -73,7 +50,7 @@ namespace GameFuse
         private readonly Action<Exception> onListenerError;
         private readonly ConcurrentQueue<Action> events = new ConcurrentQueue<Action>();
         private readonly List<GameFuseP2PSession> sessions = new List<GameFuseP2PSession>();
-        private GameFuseMultiplayer relay;
+        private GameFuseMultiplayer rooms; // the client of the GameFuse multiplayer server the sessions run on
         private volatile bool quitting;
         private QueueJoin queueJoin; // a JoinQueue that has not answered yet
 
@@ -161,10 +138,9 @@ namespace GameFuse
         /// <summary>Joins the oldest open session of this queue with the same clientVersion and
         /// maxPlayers, or starts one and waits in it as the host. Returns as soon as you are in the
         /// session; OnPlayers tells when the others come. A session nobody else joins closes with
-        /// "no_match" after 180 seconds. maxPlayers: 2 to 16 (2 to 32 with transport "relay").
+        /// "no_match" after 180 seconds. maxPlayers: 2 to 32.
         /// Throws GameFuseMultiplayerException; its Code says why: "cancelled" after LeaveQueue(),
-        /// GameFuse's reason ("not_enabled", "wrong_setup", "country_not_allowed", "plan_limit", "busy", "no_match"),
-        /// or "no_direct" when the game is set to P2P and this build has no way to connect players directly.</summary>
+        /// or GameFuse's reason ("not_enabled", "wrong_setup", "country_not_allowed", "busy", "no_match").</summary>
         public Task<GameFuseP2PSession> JoinQueue(string queue, int maxPlayers = 2, string clientVersion = null, IDictionary<string, object> options = null)
         {
             if (string.IsNullOrEmpty(queue)) throw new ArgumentException("JoinQueue: the queue name must be a non-empty string, for example p2p.JoinQueue(\"1v1\").");
@@ -210,9 +186,12 @@ namespace GameFuse
             return Join("create", null, null, maxPlayers, null, options, null);
         }
 
+        /// <summary>The most players one session can have.</summary>
+        public const int MaxPlayersLimit = 32;
+
         private static void CheckSize(int maxPlayers)
         {
-            if (maxPlayers < 2) throw new ArgumentException("maxPlayers must be a whole number from 2 to 16 (2 to 32 when the game is set to relay).");
+            if (maxPlayers < 2 || maxPlayers > MaxPlayersLimit) throw new ArgumentException("maxPlayers must be a whole number from 2 to " + MaxPlayersLimit + ".");
         }
 
         /// <summary>Joins a private session by its 6-character code.</summary>
@@ -231,7 +210,7 @@ namespace GameFuse
             List<GameFuseP2PSession> waiting;
             lock (sessions) waiting = new List<GameFuseP2PSession>(sessions);
             foreach (var session in waiting) if (session.IsWaiting) session.Leave();
-            var inner = relay;
+            var inner = rooms;
             if (inner != null) inner.LeaveQueue();
         }
 
@@ -243,101 +222,57 @@ namespace GameFuse
             }
             var settings = await Config();
             if (joining != null && joining.Cancelled) throw Cancelled();
-            var transport = GameFuseMultiplayerBridgeEvents.Get(settings, "transport") as string;
-            if (transport == "relay" || transport == "direct")
-            {
-                long most = transport == "relay" ? 32 : GameFuseRoomPlayer.ToLong(GameFuseMultiplayerBridgeEvents.Get(settings, "max_players"));
-                if (most <= 0) most = 16;
-                if (how != "code" && maxPlayers > most) throw new ArgumentException("maxPlayers must be a whole number from 2 to " + most + ".");
-            }
-            if (transport == "relay") return await JoinRelay(how, queue, code, maxPlayers, clientVersion, joinOptions);
-            if (transport != "direct")
+            // "relay": every frame goes through the GameFuse multiplayer server. Nothing at all: multiplayer
+            // is off, or the game runs room code on servers. Anything else is a way this SDK does not know.
+            object transport = GameFuseMultiplayerBridgeEvents.Get(settings, "transport");
+            if (transport == null)
             {
                 bool enabled = GameFuseMultiplayerBridgeEvents.Get(settings, "enabled") is bool on && on;
                 throw enabled
-                    ? new GameFuseMultiplayerException("This game is set up for room code on servers, not for P2P Multiplayer. Use GameFuseMultiplayer, or choose P2P or relay on the game's Multiplayer tab.", "wrong_setup")
+                    ? new GameFuseMultiplayerException("This game is set up for room code on servers, not for P2P Multiplayer. Use GameFuseMultiplayer, or choose P2P Multiplayer on the game's Multiplayer tab.", "wrong_setup")
                     : new GameFuseMultiplayerException("Multiplayer is not switched on for this game. Switch it on on the game's Multiplayer tab.", "not_enabled");
             }
-            if (options.PeerFactory == null)
+            if (!"relay".Equals(transport))
             {
-                throw new GameFuseMultiplayerException("This game connects players directly, and that needs the com.unity.webrtc package. Add it in the Package Manager (Add package by name: com.unity.webrtc), and make the client with GameFuseP2PMultiplayerUnity.Create().", "no_direct");
+                throw new GameFuseMultiplayerException("GameFuse answered that this game's players connect by \"" + Convert.ToString(transport, System.Globalization.CultureInfo.InvariantCulture) + "\", which this version of the GameFuse SDK cannot do. Update the GameFuse SDK.");
             }
-
-            var body = new Dictionary<string, object> { { "options", joinOptions ?? new Dictionary<string, object>() } };
-            string path;
-            if (how == "queue")
-            {
-                path = "/api/v3/p2p/queue";
-                body["queue"] = queue;
-                body["max_players"] = maxPlayers;
-                if (clientVersion != null) body["client_version"] = clientVersion;
-            }
-            else if (how == "create")
-            {
-                path = "/api/v3/p2p/rooms";
-                body["max_players"] = maxPlayers;
-            }
-            else
-            {
-                path = "/api/v3/p2p/rooms/join";
-                body["code"] = code;
-            }
-            var joined = await Call("POST", path, body, true);
-            if (!joined.Ok) throw joined.Error("GameFuse refused the join (" + joined.Status + ").");
-            var room = GameFuseMultiplayerBridgeEvents.Get(joined.Body, "room") as IDictionary<string, object>;
-            if (room == null) throw new GameFuseMultiplayerException("GameFuse's answer had no room.");
-            if (joining != null && joining.Cancelled)
-            {
-                var left = Quiet(Call("POST", "/api/v3/p2p/rooms/" + GameFuseRoomPlayer.ToLong(GameFuseMultiplayerBridgeEvents.Get(room, "id")) + "/leave", new Dictionary<string, object>(), true));
-                throw Cancelled();
-            }
-
-            var session = new GameFuseP2PSession(this, how == "queue");
-            var link = new GameFuseP2PDirectLink(this, session, settings, room);
-            lock (sessions) sessions.Add(session);
-            link.Start(room); // in the session; the connection to the host opens a moment later
-            return session;
-        }
-
-        private static async Task Quiet(Task task)
-        {
-            try { await task; } catch (Exception) { }
+            return await JoinRelay(how, queue, code, maxPlayers, clientVersion, joinOptions);
         }
 
         private async Task<GameFuseP2PSession> JoinRelay(string how, string queue, string code, int maxPlayers, string clientVersion, IDictionary<string, object> joinOptions)
         {
-            if (relay == null)
+            if (rooms == null)
             {
-                relay = new GameFuseMultiplayer(new GameFuseMultiplayerOptions
+                rooms = new GameFuseMultiplayer(new GameFuseMultiplayerOptions
                 {
                     GameId = gameId, GameToken = gameToken, ApiUrl = apiUrl, Storage = storage, AutoReconnect = true,
                     DispatchImmediately = true, // the session queues the game's events itself
                     OnListenerError = onListenerError, Bridge = options.Bridge,
                 });
             }
-            relay.UseToken(Token);
+            rooms.UseToken(Token);
             var roomOptions = joinOptions != null ? new Dictionary<string, object>(joinOptions) : new Dictionary<string, object>();
             GameFuseRoom room;
             if (how == "queue")
             {
                 roomOptions["maxPlayers"] = maxPlayers;
                 roomOptions["clientVersion"] = (clientVersion ?? "") + "#" + maxPlayers; // so only sessions of the same size match
-                room = await relay.JoinQueue(queue, roomOptions);
+                room = await rooms.JoinQueue(queue, roomOptions);
             }
             else if (how == "create")
             {
                 roomOptions["maxPlayers"] = maxPlayers;
-                room = await relay.CreateRoom(roomOptions);
+                room = await rooms.CreateRoom(roomOptions);
             }
             else
             {
                 try
                 {
-                    room = await relay.JoinRoom(code, roomOptions);
+                    room = await rooms.JoinRoom(code, roomOptions);
                 }
                 catch (GameFuseMultiplayerException error)
                 {
-                    // The multiplayer server says these two in words only; give them the same Code as a direct game does.
+                    // The multiplayer server says these two in words only; give them a Code.
                     string word = error.Code != null ? null
                         : error.Status == 404 ? "not_found"
                         : error.Status == 409 && error.Message.IndexOf("full", StringComparison.OrdinalIgnoreCase) >= 0 ? "full" : null;
@@ -359,7 +294,7 @@ namespace GameFuse
             await Delay(10000);
             if (!session.Ready.IsCompleted)
             {
-                session.Close("lost", "In the room, but the multiplayer server did not say who the host is. Check that the game's Multiplayer tab is set to relay, then try again.");
+                session.Close("lost", "In the room, but the multiplayer server did not say who the host is. Check that the game's Multiplayer tab is set to P2P Multiplayer, then try again.");
             }
         }
 
@@ -416,8 +351,8 @@ namespace GameFuse
         /// <summary>True once Quit() was called: the game is closing.</summary>
         internal bool Quitting { get { return quitting; } }
 
-        /// <summary>The game is closing: leaves every session (GameFuse is told, so the other
-        /// players get a new host at once) and closes the connections now.
+        /// <summary>The game is closing: leaves every session, so the other players get a new
+        /// host at once.
         /// GameFuseP2PMultiplayerUnity.Create() calls it for you when the application quits.</summary>
         public void Quit()
         {

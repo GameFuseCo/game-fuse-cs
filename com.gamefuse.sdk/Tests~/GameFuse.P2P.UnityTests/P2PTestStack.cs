@@ -14,13 +14,16 @@ namespace GameFuse.Tests
     /// multiplayer host) from game-fuse-rails/multiplayer/scripts/test-stack.mjs, once for all the
     /// P2P tests, and stops it afterwards.
     ///
+    /// The stack's games: one set to P2P Multiplayer (its room code is GameFuse's built-in one that
+    /// only forwards messages) and one set to room code on servers.
+    ///
     /// The multiplayer folder is GAMEFUSE_MULTIPLAYER_DIR (required). Ports: GF_TEST_RAILS_PORT (3221)
     /// and GF_TEST_HOST_PORT (2721). NODE: the node program, when it is not on the PATH.</summary>
     [SetUpFixture]
     public class P2PTestStack
     {
         public static string ApiUrl;
-        public static string DirectGameId, DirectGameToken, RelayGameId, RelayGameToken, ServersGameId, ServersGameToken;
+        public static string GameId, GameToken, ServersGameId, ServersGameToken;
         private static Process process;
 
         [OneTimeSetUp]
@@ -35,7 +38,7 @@ namespace GameFuse.Tests
             process = Process.Start(new ProcessStartInfo
             {
                 FileName = Environment.GetEnvironmentVariable("NODE") ?? "node",
-                Arguments = "\"" + script + "\" --rails-port " + railsPort + " --host-port " + hostPort + " --p2p-fast --exit-with-stdin",
+                Arguments = "\"" + script + "\" --rails-port " + railsPort + " --host-port " + hostPort + " --exit-with-stdin",
                 WorkingDirectory = dir,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
@@ -56,10 +59,10 @@ namespace GameFuse.Tests
             ApiUrl = (string)ready["apiUrl"];
             ServersGameId = Convert.ToString(ready["gameId"]);
             ServersGameToken = (string)ready["gameToken"];
-            DirectGameId = Convert.ToString(ready["p2pGameId"]);
-            DirectGameToken = (string)ready["p2pGameToken"];
-            RelayGameId = Convert.ToString(ready["relayGameId"]);
-            RelayGameToken = (string)ready["relayGameToken"];
+            // The P2P Multiplayer game: "relayGameId" in the stack's answer, or "p2pGameId" when it has no such key.
+            string key = ready.ContainsKey("relayGameId") ? "relay" : "p2p";
+            GameId = Convert.ToString(ready[key + "GameId"]);
+            GameToken = (string)ready[key + "GameToken"];
             // Keep reading stdout so the stack never blocks on a full pipe.
             Task.Run(async () => { try { while (await process.StandardOutput.ReadLineAsync() != null) { } } catch (Exception) { } });
         }
@@ -86,8 +89,6 @@ namespace GameFuse.Tests
         public readonly List<int> PlayerCounts = new List<int>();
         public readonly List<GameFuseP2PRound> Rounds = new List<GameFuseP2PRound>();
         public int Reconnecting, Reconnected;
-        public readonly List<GameFuseP2PPlayer> ConnectFailed = new List<GameFuseP2PPlayer>();
-        public readonly List<int> ConnectFailedThreads = new List<int>();
         public string ClosedReason, ClosedDetail;
         public readonly List<int> Threads = new List<int>();
 
@@ -101,51 +102,29 @@ namespace GameFuse.Tests
             session.OnRound(round => Rounds.Add(round));
             session.OnReconnecting(() => Reconnecting++);
             session.OnReconnected(() => Reconnected++);
-            session.OnConnectFailed(player => { ConnectFailed.Add(player); ConnectFailedThreads.Add(System.Threading.Thread.CurrentThread.ManagedThreadId); });
             session.OnClosed((reason, detail) => { ClosedReason = reason; ClosedDetail = detail; });
         }
     }
 
-    /// <summary>Peer connections for a player who cannot connect, as behind a strict NAT or a VPN.
-    /// While Stuck is true each new connection's offer never comes, so the player is in the room
-    /// (and keeps calling GameFuse) but no connection to the host opens. Set Stuck to false and
-    /// call Release(): the tries that were waiting fail, and the next try is a real connection.</summary>
-    public class StuckPeerFactory : IGameFuseP2PPeerFactory
+    /// <summary>Answers the calls to GameFuse from memory: a guest player, and the P2P Multiplayer
+    /// settings given as JSON text. No network.</summary>
+    public class FakeGameFuse : IGameFuseP2PHttp
     {
-        public volatile bool Stuck = true;
-        private readonly IGameFuseP2PPeerFactory real;
-        private readonly List<StuckPeer> waiting = new List<StuckPeer>();
+        private readonly string configJson;
+        public readonly List<string> Calls = new List<string>(); // "GET /api/v3/p2p/config"
 
-        public StuckPeerFactory(IGameFuseP2PPeerFactory real)
+        public FakeGameFuse(string configJson)
         {
-            this.real = real;
+            this.configJson = configJson;
         }
 
-        public IGameFuseP2PPeer Create(IList<GameFuseP2PIceServer> iceServers)
+        public Task<GameFuseP2PHttpAnswer> Send(string method, string url, string bodyJson, IDictionary<string, string> headers)
         {
-            if (!Stuck) return real.Create(iceServers);
-            var peer = new StuckPeer();
-            lock (waiting) waiting.Add(peer);
-            return peer;
-        }
-
-        public void Release()
-        {
-            List<StuckPeer> all;
-            lock (waiting) { all = new List<StuckPeer>(waiting); waiting.Clear(); }
-            foreach (var peer in all) peer.Close();
-        }
-
-        private sealed class StuckPeer : IGameFuseP2PPeer
-        {
-            private readonly TaskCompletionSource<string> offer = new TaskCompletionSource<string>();
-            public Action<string> OnState { get; set; }
-            public Action<string> OnMessage { get; set; }
-            public Task<string> CreateOffer() { return offer.Task; }
-            public Task<string> CreateAnswer(string offerSdp) { return offer.Task; }
-            public Task SetAnswer(string answerSdp) { return Task.CompletedTask; }
-            public void Send(string text) { }
-            public void Close() { offer.TrySetException(new InvalidOperationException("This connection is stuck.")); }
+            string path = new Uri(url).AbsolutePath;
+            lock (Calls) Calls.Add(method + " " + path);
+            if (path == "/api/v3/users/guest") return Task.FromResult(new GameFuseP2PHttpAnswer { Status = 200, Text = "{\"id\":1,\"authentication_token\":\"guest-token\"}" });
+            if (path == "/api/v3/p2p/config") return Task.FromResult(new GameFuseP2PHttpAnswer { Status = 200, Text = configJson });
+            return Task.FromResult(new GameFuseP2PHttpAnswer { Status = 404, Text = "{\"error\":\"No such route.\"}" });
         }
     }
 

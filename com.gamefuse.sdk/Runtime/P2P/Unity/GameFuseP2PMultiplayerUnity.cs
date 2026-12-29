@@ -18,24 +18,14 @@ namespace GameFuse
     /// if (!p2p.IsSignedIn) await p2p.SignInAsGuest();
     /// var session = await p2p.JoinQueue("1v1", maxPlayers: 2, clientVersion: "1");
     /// </code>
-    /// When the game's Multiplayer tab is set to P2P, players connect directly and the game
-    /// needs the com.unity.webrtc package (not in WebGL builds: there the browser does it).
-    /// When it is set to relay, nothing more is needed. Call it, and the session's methods,
-    /// on the main thread.</summary>
+    /// Choose P2P Multiplayer on the game's Multiplayer tab; there is nothing more to install.
+    /// Call it, and the session's methods, on the main thread.</summary>
     public static class GameFuseP2PMultiplayerUnity
     {
-        /// <summary>True when direct connections can be made in this build: the com.unity.webrtc
-        /// package is installed, or this is a WebGL build.</summary>
-        public static bool CanConnectDirectly
-        {
-            get { return MakePeerFactory() != null; }
-        }
-
         /// <summary>Needs your game id and API key: a GameFuseSettings asset in a Resources folder, or
         /// GameFuseSettings.Configure(gameId, gameApiKey) called first. apiUrl defaults to the GameFuse
-        /// address the rest of the SDK uses. iceServers: your own STUN and TURN servers for direct
-        /// connections; leave it null to use the ones GameFuse gives.</summary>
-        public static GameFuseP2PMultiplayer Create(string apiUrl = null, IList<GameFuseP2PIceServer> iceServers = null)
+        /// address the rest of the SDK uses.</summary>
+        public static GameFuseP2PMultiplayer Create(string apiUrl = null)
         {
             var settings = GameFuseSettings.Current;
             if (settings == null || string.IsNullOrEmpty(settings.GameId) || string.IsNullOrEmpty(settings.GameApiKey))
@@ -47,7 +37,6 @@ namespace GameFuse
                 GameId = settings.GameId,
                 GameToken = settings.GameApiKey,
                 ApiUrl = apiUrl ?? ApiUrlFromBaseUrl(settings.ApiBaseUrl),
-                IceServers = iceServers,
             }));
             GameFuseMultiplayerDispatcher.Register(p2p);
             UseGameFuseUser(p2p);
@@ -56,7 +45,7 @@ namespace GameFuse
 
         /// <summary>Fills in what a GameFuseP2PMultiplayer needs in Unity, where the options leave it
         /// empty: PlayerPrefs for the guest token, UnityWebRequest and the player loop for calls and
-        /// waits (so everything runs on the main thread, in WebGL builds too), the peer connections,
+        /// waits (so everything runs on the main thread, in WebGL builds too),
         /// and Debug.LogException for a listener that throws. Create() calls it for you; it is here
         /// for a client you make yourself with new GameFuseP2PMultiplayer(options), which must
         /// then call DispatchEvents() every frame.</summary>
@@ -68,22 +57,10 @@ namespace GameFuse
             if (options.OnListenerError == null) options.OnListenerError = Debug.LogException;
             if (options.Http == null) options.Http = new GameFuseP2PUnityHttp();
             if (options.Delay == null) options.Delay = GameFuseP2PUnityTime.Delay;
-            if (options.PeerFactory == null) options.PeerFactory = MakePeerFactory();
 #if UNITY_WEBGL && !UNITY_EDITOR
-            if (options.Bridge == null) options.Bridge = new GameFuseMultiplayerWebGL(); // relay: the browser's WebSocket and fetch
+            if (options.Bridge == null) options.Bridge = new GameFuseMultiplayerWebGL(); // the browser's WebSocket and fetch
 #endif
             return options;
-        }
-
-        private static IGameFuseP2PPeerFactory MakePeerFactory()
-        {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return new GameFuseP2PBrowserPeers(new GameFuseP2PWebGL());
-#elif GAMEFUSE_UNITY_WEBRTC
-            return new GameFuseP2PUnityWebRtcPeers();
-#else
-            return null; // joining a direct game then says: add com.unity.webrtc
-#endif
         }
 
         /// <summary>Plays as the signed-in GameFuseUser (UseToken with their authentication token).

@@ -6,11 +6,11 @@ using GameFuse;
 using UnityEngine;
 
 /// <summary>A P2P Multiplayer run for a WebGL build (see run-p2p-webgl-test.mjs): three players in
-/// one page play a session with each transport against the local test stack, and the result is
+/// one page play a session against the local test stack, and the result is
 /// written to the browser's console as lines that start with "GFP2P".
 ///
 /// The page's address says where the test stack is:
-///   index.html?api=http://localhost:3221&amp;direct=2:token-2&amp;relay=3:token-3</summary>
+///   index.html?api=http://localhost:3221&amp;game=3:token-3</summary>
 public class P2PWebGLScenario : MonoBehaviour
 {
     private readonly List<GameFuseP2PMultiplayer> clients = new List<GameFuseP2PMultiplayer>();
@@ -48,23 +48,24 @@ public class P2PWebGLScenario : MonoBehaviour
             Debug.Log("GFP2P-DONE FAIL the page address has no ?api=...");
             return;
         }
-        bool allPassed = true;
-        foreach (var transport in new[] { "direct", "relay" })
+        string game;
+        if (!query.TryGetValue("game", out game))
         {
-            string game;
-            if (!query.TryGetValue(transport, out game)) continue;
-            try
-            {
-                await Play(transport, game.Split(':')[0], game.Split(':')[1]);
-                Debug.Log("GFP2P-RESULT " + transport + " PASS");
-            }
-            catch (Exception error)
-            {
-                allPassed = false;
-                Debug.Log("GFP2P-RESULT " + transport + " FAIL " + error.GetType().Name + ": " + error.Message);
-            }
+            Debug.Log("GFP2P-DONE FAIL the page address has no &game=<id>:<token>");
+            return;
         }
-        Debug.Log("GFP2P-DONE " + (allPassed ? "PASS" : "FAIL"));
+        bool passed = true;
+        try
+        {
+            await Play(game.Split(':')[0], game.Split(':')[1]);
+            Debug.Log("GFP2P-RESULT PASS");
+        }
+        catch (Exception error)
+        {
+            passed = false;
+            Debug.Log("GFP2P-RESULT FAIL " + error.GetType().Name + ": " + error.Message);
+        }
+        Debug.Log("GFP2P-DONE " + (passed ? "PASS" : "FAIL"));
     }
 
     private async Task<GameFuseP2PMultiplayer> Guest(string gameId, string gameToken)
@@ -73,8 +74,6 @@ public class P2PWebGLScenario : MonoBehaviour
         {
             GameId = gameId, GameToken = gameToken, ApiUrl = apiUrl,
             Storage = new GameFuseMemoryStorage(),           // each client is its own guest
-            IceServers = new List<GameFuseP2PIceServer>(),   // this machine only
-            SyncFastMs = 250, SyncOpenMs = 400, SyncIdleMs = 800, // the test stack runs with --p2p-fast
         }));
         clients.Add(p2p);
         await p2p.SignInAsGuest();
@@ -103,11 +102,11 @@ public class P2PWebGLScenario : MonoBehaviour
         return map;
     }
 
-    private async Task Play(string transport, string gameId, string gameToken)
+    private async Task Play(string gameId, string gameToken)
     {
         var a = await (await Guest(gameId, gameToken)).CreateRoom(maxPlayers: 3, options: Map("skin", "a"));
-        if (a.Transport != transport) throw new Exception("the transport is " + a.Transport);
-        Debug.Log("GFP2P " + transport + ": the host is in, code " + a.Code);
+        if (a.Transport != "relay") throw new Exception("the transport is " + a.Transport);
+        Debug.Log("GFP2P: the host is in, code " + a.Code);
         var b = await (await Guest(gameId, gameToken)).JoinRoom(a.Code, Map("skin", "b"));
         var c = await (await Guest(gameId, gameToken)).JoinRoom(a.Code, Map("skin", "c"));
         var all = new[] { a, b, c };
@@ -126,7 +125,7 @@ public class P2PWebGLScenario : MonoBehaviour
             await Until(() => session.Round != null && session.Round.GameRoundIds.Count == 3, "the round with three players");
         }
         if (!a.IsHost || b.IsHost || c.IsHost || b.Host.Id != a.Me.Id) throw new Exception("the first player should be the host");
-        Debug.Log("GFP2P " + transport + ": three players connected");
+        Debug.Log("GFP2P: three players connected");
 
         b.Send("up", Map("x", 1));
         a.Broadcast("all", 2);
@@ -146,7 +145,7 @@ public class P2PWebGLScenario : MonoBehaviour
             await Until(() => session.State.ContainsKey("big") && Text(session.State["score"]).Contains("\"red\":5") && Text(session.State["score"]).Contains("\"blue\":2")
                 && Text(session.State["items"]) == "[9]" && !session.State.ContainsKey("phase") && ((string)session.State["big"]).Length == big.Length, "the state with a 40 KB value");
         }
-        Debug.Log("GFP2P " + transport + ": messages and state arrived");
+        Debug.Log("GFP2P: messages and state arrived");
 
         a.Leave();
         await Until(() => b.IsHost && c.Host != null && c.Host.Id == b.Me.Id && !c.IsReconnecting, "the next seat is the host");
@@ -156,7 +155,7 @@ public class P2PWebGLScenario : MonoBehaviour
         await Until(() => !c.State.ContainsKey("big") && Text(c.State["turn"]) == "2", "the client follows the new host's state");
         c.Send("ping", 1);
         await Until(() => heard[b].Contains("ping|1|" + c.Me.Id), "the new host hears the client");
-        Debug.Log("GFP2P " + transport + ": host change done");
+        Debug.Log("GFP2P: host change done");
 
         await b.End(new List<GameFuseP2PResult> { new GameFuseP2PResult(b.Me.Id, score: 3, place: 1), new GameFuseP2PResult(c.Me.Id, score: 1, place: 2) });
         await Until(() => closed.ContainsKey(b) && closed.ContainsKey(c), "everyone is closed");

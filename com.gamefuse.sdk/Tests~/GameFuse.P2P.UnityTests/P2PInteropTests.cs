@@ -10,13 +10,12 @@ using UnityEngine.TestTools;
 
 namespace GameFuse.Tests
 {
-    /// <summary>A Unity player and a JavaScript player (the GameFuse JavaScript SDK in Node, with
-    /// node-datachannel) in the same queue session, connected directly: messages and state both
-    /// ways, once with each of them as the host.
+    /// <summary>A Unity player and a JavaScript player (the GameFuse JavaScript SDK in Node) in
+    /// the same queue session: messages and state both ways, once with each of them as the host.
     ///
-    /// Needs com.unity.webrtc in the project, and two more settings (run-p2p-unity-tests.sh sets
-    /// them when it finds the game-fuse-js repository next to this one):
-    ///   GAMEFUSE_JS_P2P_SDK     the path of game-fuse-js/V3/gameFuseP2PMultiplayer.js (with node-datachannel installed there)
+    /// Needs two settings (run-p2p-unity-tests.sh sets them when it finds the game-fuse-js
+    /// repository next to this one):
+    ///   GAMEFUSE_JS_P2P_SDK     the path of game-fuse-js/V3/gameFuseP2PMultiplayer.js
     ///   GAMEFUSE_P2P_NODE_PLAYER  the path of Tests~/p2p-interop-node-player.mjs</summary>
     public class P2PInteropTests
     {
@@ -29,7 +28,6 @@ namespace GameFuse.Tests
         [SetUp]
         public void Check()
         {
-            if (!GameFuseP2PMultiplayerUnity.CanConnectDirectly) Assert.Ignore("This project has no com.unity.webrtc package.");
             var sdk = Environment.GetEnvironmentVariable("GAMEFUSE_JS_P2P_SDK");
             var player = Environment.GetEnvironmentVariable("GAMEFUSE_P2P_NODE_PLAYER");
             if (string.IsNullOrEmpty(sdk) || !File.Exists(sdk) || string.IsNullOrEmpty(player) || !File.Exists(player))
@@ -62,10 +60,8 @@ namespace GameFuse.Tests
         {
             p2p = new GameFuseP2PMultiplayer(GameFuseP2PMultiplayerUnity.UnityOptions(new GameFuseP2POptions
             {
-                GameId = P2PTestStack.DirectGameId, GameToken = P2PTestStack.DirectGameToken, ApiUrl = P2PTestStack.ApiUrl,
+                GameId = P2PTestStack.GameId, GameToken = P2PTestStack.GameToken, ApiUrl = P2PTestStack.ApiUrl,
                 Storage = new GameFuseMemoryStorage(),
-                IceServers = new List<GameFuseP2PIceServer>(), // this machine only
-                SyncFastMs = 250, SyncOpenMs = 400,
             }));
             GameFuseMultiplayerDispatcher.Register(p2p);
             await p2p.SignInAsGuest();
@@ -80,7 +76,7 @@ namespace GameFuse.Tests
             node = Process.Start(new ProcessStartInfo
             {
                 FileName = Environment.GetEnvironmentVariable("NODE") ?? "node",
-                Arguments = string.Join(" ", new[] { Environment.GetEnvironmentVariable("GAMEFUSE_P2P_NODE_PLAYER"), sdk, P2PTestStack.ApiUrl, P2PTestStack.DirectGameId, P2PTestStack.DirectGameToken, queue }.Select(a => "\"" + a + "\"")),
+                Arguments = string.Join(" ", new[] { Environment.GetEnvironmentVariable("GAMEFUSE_P2P_NODE_PLAYER"), sdk, P2PTestStack.ApiUrl, P2PTestStack.GameId, P2PTestStack.GameToken, queue }.Select(a => "\"" + a + "\"")),
                 WorkingDirectory = Path.GetDirectoryName(Path.GetDirectoryName(sdk)),
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
                 StandardOutputEncoding = System.Text.Encoding.UTF8,
@@ -139,7 +135,8 @@ namespace GameFuse.Tests
                 var joined = NodeFirst("joined");
                 Assert.AreEqual(session.Code, joined["code"], "the JavaScript player is in the Unity player's session");
                 Assert.AreEqual(false, joined["isHost"]);
-                Assert.AreEqual("direct", joined["transport"]);
+                Assert.AreEqual("relay", joined["transport"]);
+                Assert.AreEqual("relay", session.Transport);
                 long nodeId = Convert.ToInt64(joined["me"]);
                 await P2PTestRun.Until(() => session.Players.Count == 2 && session.Players.All(p => p.Connected), "the Unity host sees the JavaScript player connected", 30);
                 Assert.AreEqual("node", session.Players[1].Options["from"]);
@@ -155,7 +152,7 @@ namespace GameFuse.Tests
                 await UntilNode(() => Node("players").Any(p => p.Contains("\"from\":\"unity\"") && p.Contains("\"from\":\"node\"") && !p.Contains("\"connected\":false")), "the JavaScript player sees both players connected");
                 await UntilNode(() => Node("round").Count > 0, "the JavaScript player has the round");
 
-                // what the JavaScript player sent before its connection was open
+                // what the JavaScript player sent the moment it was in
                 await P2PTestRun.Until(() => unity.Messages.Contains("early|{\"n\":1}|" + nodeId), "the message the JavaScript player sent the moment it joined", 30);
 
                 // Unity -> JavaScript -> Unity
@@ -188,7 +185,7 @@ namespace GameFuse.Tests
 
                 session = await (await Guest()).JoinQueue(queue, maxPlayers: 2, clientVersion: "1", options: Map("from", "unity"));
                 var unity = new SessionRecorder(session);
-                session.Send("first", 1); // sent before the connection to the host is open
+                session.Send("first", 1); // sent the moment it is in
                 Assert.IsFalse(session.IsHost);
                 Assert.AreEqual((string)NodeFirst("joined")["code"], session.Code);
                 Assert.AreEqual(nodeId, session.Host.Id);

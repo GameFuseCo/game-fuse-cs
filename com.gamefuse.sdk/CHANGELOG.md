@@ -5,27 +5,44 @@ All notable changes to the GameFuse SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-28
+
+### Changed
+- P2P Multiplayer has one way of working, on every network: one player's game is the host, and every message passes through a GameFuse multiplayer server that only forwards it. There is nothing to upload and nothing more to install. `GameFuseP2PMultiplayer` and `GameFuseP2PSession` are called as before (`JoinQueue`, `CreateRoom`, `JoinRoom`, `LeaveQueue`, `Send`, `SendTo`, `Broadcast`, `SetState`, `UpdateState`, `Lock`, `Kick`, `End`, `Leave` and the events), so game code does not change. `session.Transport` is always `"relay"`.
+- A session has 2 to 32 players (`GameFuseP2PMultiplayer.MaxPlayersLimit`). A `maxPlayers` outside that is refused at once with an `ArgumentException`.
+- The error for a game set to room code on servers (`wrong_setup`) says to choose P2P Multiplayer on the game's Multiplayer tab: there is one P2P Multiplayer setup.
+- If GameFuse ever answers a way to connect players that this version does not know, the join fails with a `GameFuseMultiplayerException` that says to update the SDK, and nothing else is tried.
+
+### Removed
+- Connections made between the players' own devices, which failed on some networks (VPNs, phones), and everything only they used:
+  - the use of the `com.unity.webrtc` package (the package no longer looks for it; you can remove it from your project if nothing else needs it);
+  - `GameFuseP2PIceServer`, `IGameFuseP2PPeer`, `IGameFuseP2PPeerFactory`, `IGameFuseP2PBrowser`, `GameFuseP2PBrowserPeers`, and `GameFuseMultiplayerDispatcher.OnP2PPeerEvent`;
+  - `GameFuseP2POptions.IceServers`, `PeerFactory`, `QueueWaitSeconds`, `SyncFastMs`, `SyncOpenMs`, `SyncIdleMs`, `ConnectSeconds`, `ConnectTries` and `ReconnectSeconds`;
+  - `GameFuseP2PMultiplayerUnity.CanConnectDirectly` and the `iceServers` argument of `GameFuseP2PMultiplayerUnity.Create`;
+  - `session.OnConnectFailed`;
+  - the error code `no_direct`.
+- The 16-player limit of those connections.
+
+### Tests
+- P2P Multiplayer is tested outside Unity too (`dotnet test`, `P2PTests.cs`): joining a queue, a private room by its code, messages, the shared state, a new host when the host leaves or vanishes, `Lock`, `Kick`, `End` with results, `Leave`, and what the client does with each answer GameFuse can give about the game's setup.
+
 ## [2.4.1] - 2026-12-28
 
 ### Added
-- P2P Multiplayer: `session.OnConnectFailed(player => ...)`. It tells the host's game that a player was matched but could not connect to it (a strict network or a VPN can block direct connections). It fires on the host only, once for a player who has been in the session and present for 20 seconds without their connection to the host opening, and again for the same player only if they connected later and then cannot once more. It does not fire for a player who connects within 20 seconds, for the host, on clients, or when the game is set to relay. The player stays in `session.Players` with `Connected` false: the host can wait, or `Kick` them. The JavaScript SDK has the same event, `connect_failed`.
+- P2P Multiplayer: `session.OnConnectFailed(player => ...)`, which told the host that a matched player could not connect to it. Removed in 2.5.0, where that cannot happen.
 - Doc comments on `GameFuseP2PMultiplayer.Token` and `IsGuest`. `Token` is the player's authentication token, for a guest too: send it as the `authentication-token` header to call GameFuse's REST routes as that player, for example to read a leaderboard as a guest.
 
 ## [2.4.0] - 2026-12-28
 
 ### Added
-- P2P Multiplayer: `GameFuseP2PMultiplayer` and `GameFuseP2PSession`. GameFuse matches the players and makes the game round; the players then send game data straight to each other. One player's game is the host and holds the shared state. No room code is uploaded and there is no multiplayer server to pay for. Make the client with `GameFuseP2PMultiplayerUnity.Create()`, then `JoinQueue`, `CreateRoom` or `JoinRoom`.
+- P2P Multiplayer: `GameFuseP2PMultiplayer` and `GameFuseP2PSession`. GameFuse matches the players and makes the game round. One player's game is the host and holds the shared state. No room code is uploaded. Make the client with `GameFuseP2PMultiplayerUnity.Create()`, then `JoinQueue`, `CreateRoom` or `JoinRoom`.
   - Messages: `Send` (to the host), `SendTo` (one player), `Broadcast` (everyone else). Shared state, changed by the host only: `SetState`, `UpdateState`. Host only: `Lock`, `Kick`, `End` (saves each player's score and place to their game round).
   - Events: `OnPlayers`, `OnHost`, `OnMessage`, `OnState`, `OnRound`, `OnReconnecting`, `OnReconnected`, `OnClosed`.
   - When the host leaves or is lost, another player becomes the host and keeps the state.
-  - Players connect with WebRTC when the game's Multiplayer tab is set to P2P. For that, add Unity's `com.unity.webrtc` package (Package Manager > + > Add package by name). The SDK works without it; joining a P2P game then says to add it. WebGL builds use the browser's own connections and do not need the package.
-  - When the Multiplayer tab is set to relay, the same code runs with every message passed on by the GameFuse multiplayer server. Nothing more to install. Every player's `Options` are in `session.Players` with relay too (`GameFuseRoomPlayer` has `Options` as well).
-  - Once the players are connected, their games stop calling GameFuse: a client calls it only while it has no connection to the host, and the host only while the session still takes players or a player is not connected. A game round made later reaches the connected players from the host.
+  - Every message is passed on by the GameFuse multiplayer server. Nothing more to install. Every player's `Options` are in `session.Players` (`GameFuseRoomPlayer` has `Options` as well).
   - A client that missed a state change asks the host for the whole state. A message longer than 64 KB is dropped by whoever gets it.
-  - Errors are `GameFuseMultiplayerException` with a `Code`: `no_direct` (a P2P game in a build without `com.unity.webrtc`), `not_host` (a host-only call on a player who is not the host), `plan_limit` (the game's plan has no P2P matchmaking left this month), and GameFuse's other reasons (`not_enabled`, `wrong_setup`, `country_not_allowed`, `not_found`, `full`, `busy`).
-  - When `End` fails, its task fails and the session stays open. `Kick` tells the player first, then GameFuse.
-  - When the application quits, each session leaves and closes its connections, so the other players get a new host at once. A client you made yourself can call `GameFuseP2PMultiplayer.Quit()`.
-  - The `com.unity.webrtc` package is used from version 3.0.0.
+  - Errors are `GameFuseMultiplayerException` with a `Code`: `not_host` (a host-only call on a player who is not the host), `plan_limit` (the game's plan has no P2P matchmaking left this month), and GameFuse's other reasons (`not_enabled`, `wrong_setup`, `country_not_allowed`, `not_found`, `full`, `busy`).
+  - When the application quits, each session leaves, so the other players get a new host at once. A client you made yourself can call `GameFuseP2PMultiplayer.Quit()`.
 - Tests of P2P Multiplayer inside Unity (`Tests~/GameFuse.P2P.UnityTests`, run with `Tests~/run-p2p-unity-tests.sh`), with a JavaScript player (`Tests~/p2p-interop-node-player.mjs`), and in a WebGL build (`Tests~/GameFuse.P2P.WebGLTest`, `Tests~/run-p2p-webgl-test.mjs`).
 - Sign in with Steam: `GameFuseUser.SignInWithSteamAsync(ticket)` signs the player in with a Steam session ticket and creates the player on the first sign-in. The game gets the ticket from Steamworks with `GetAuthTicketForWebApi("gamefuse")`; the package does not depend on Steamworks.NET or Facepunch.Steamworks. Ask Steam for a new ticket for each sign-in and send it straight away. The game's Steam App ID and Steamworks publisher Web API key must first be saved in the **Steam Integration** tab of the game page in the GameFuse dashboard. The answer is the player's full data, the same as `SignInAsync` gives; `Email` is empty for a player made by Steam sign-in. A Steam sign-in does not replace the player's token.
 - `user.LinkSteamAsync(ticket)` links a Steam account to a signed-in player, for games that had email players before they added Steam: sign in by email one time, then link. It fills the user's Steam fields. Status 409 with `ApiErrorCode` `steam_already_linked` or `player_already_linked` when the link cannot be made.

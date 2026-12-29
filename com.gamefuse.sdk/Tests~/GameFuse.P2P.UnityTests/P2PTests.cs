@@ -8,37 +8,21 @@ using UnityEngine.TestTools;
 
 namespace GameFuse.Tests
 {
-    /// <summary>Real P2P Multiplayer sessions against the local test stack, once with players
-    /// connected directly (real com.unity.webrtc peer connections between clients in this Unity
-    /// process) and once through the relay (the real multiplayer host).
-    ///
-    /// The test stack runs with --p2p-fast (a player is "present" for 3 s, a silent host is
-    /// replaced after 1.5 s or 4 s), so the clients here sync faster than GameFuse's 1/2/5 s.</summary>
-    [TestFixture("direct")]
-    [TestFixture("relay")]
+    /// <summary>Real P2P Multiplayer sessions against the local test stack: every client here is
+    /// in this Unity process, and their messages pass through the real multiplayer host.</summary>
     public class P2PTests
     {
-        private readonly string transport;
         private readonly List<GameFuseP2PMultiplayer> clients = new List<GameFuseP2PMultiplayer>();
         private readonly List<GameFuseP2PSession> sessions = new List<GameFuseP2PSession>();
-
-        public P2PTests(string transport)
-        {
-            this.transport = transport;
-        }
-
-        private bool Direct { get { return transport == "direct"; } }
 
         private GameFuseP2PMultiplayer NewClient(Action<GameFuseP2POptions> change = null)
         {
             var options = new GameFuseP2POptions
             {
-                GameId = Direct ? P2PTestStack.DirectGameId : P2PTestStack.RelayGameId,
-                GameToken = Direct ? P2PTestStack.DirectGameToken : P2PTestStack.RelayGameToken,
+                GameId = P2PTestStack.GameId,
+                GameToken = P2PTestStack.GameToken,
                 ApiUrl = P2PTestStack.ApiUrl,
                 Storage = new GameFuseMemoryStorage(),            // each client is its own guest
-                IceServers = new List<GameFuseP2PIceServer>(),    // this machine only: no STUN needed
-                SyncFastMs = 250, SyncOpenMs = 400,
             };
             if (change != null) change(options);
             var p2p = new GameFuseP2PMultiplayer(GameFuseP2PMultiplayerUnity.UnityOptions(options));
@@ -58,15 +42,6 @@ namespace GameFuse.Tests
         {
             sessions.Add(session);
             return new SessionRecorder(session);
-        }
-
-        [SetUp]
-        public void SkipDirectWithoutWebRtc()
-        {
-            if (Direct && !GameFuseP2PMultiplayerUnity.CanConnectDirectly && !TestContext.CurrentContext.Test.Name.StartsWith("Direct_WithoutPeerConnections"))
-            {
-                Assert.Ignore("This project has no com.unity.webrtc package, so players cannot connect directly.");
-            }
         }
 
         [TearDown]
@@ -122,9 +97,11 @@ namespace GameFuse.Tests
                 var queue = "duel-" + Guid.NewGuid().ToString("N").Substring(0, 8);
                 var a = Record(await (await Guest()).JoinQueue(queue, maxPlayers: 2, clientVersion: "1", options: Map("skin", "red")));
                 Assert.IsTrue(a.Session.IsHost, "the first player in is the host");
-                Assert.AreEqual(transport, a.Session.Transport);
+                Assert.AreEqual("relay", a.Session.Transport);
+                Assert.IsFalse(a.Session.IsClosed);
                 var b = Record(await (await Guest()).JoinQueue(queue, maxPlayers: 2, clientVersion: "1", options: Map("skin", "blue")));
                 Assert.AreEqual(a.Session.Code, b.Session.Code);
+                Assert.AreEqual("relay", b.Session.Transport);
                 Assert.AreEqual(6, a.Session.Code.Length);
                 Assert.IsFalse(b.Session.IsHost);
                 Assert.AreEqual(a.Session.Me.Id, b.Session.Host.Id);
@@ -135,8 +112,8 @@ namespace GameFuse.Tests
                 await P2PTestRun.Until(() => b.Session.Players.Count == 2 && b.Session.Players.All(p => p.Connected), "the client sees both players connected");
                 Assert.AreEqual(new[] { a.Session.Me.Id, b.Session.Me.Id }, b.Session.Players.Select(p => p.Id).ToArray());
                 Assert.AreEqual("blue", b.Session.Me.Options["skin"]);
-                Assert.AreEqual("blue", a.Session.Players[1].Options["skin"], "the host sees what the others joined with (relay too)");
-                await P2PTestRun.Until(() => b.Session.Players[0].Options.ContainsKey("skin"), "a client sees what the host joined with (relay too)");
+                Assert.AreEqual("blue", a.Session.Players[1].Options["skin"], "the host sees what the others joined with");
+                await P2PTestRun.Until(() => b.Session.Players[0].Options.ContainsKey("skin"), "a client sees what the host joined with");
                 Assert.AreEqual("red", b.Session.Players[0].Options["skin"]);
 
                 // the round GameFuse made, with a game round for each player
@@ -415,11 +392,7 @@ namespace GameFuse.Tests
                     && c.Session.Players.Count == 2 && c.Session.Players.All(p => p.Connected), "both see the two players left, connected");
                 await P2PTestRun.Until(() => !c.Session.IsReconnecting, "the other client is connected to the new host");
                 await P2PTestRun.Until(() => Sorted(c.Session.State) == before, "the other client has the new host's state");
-                if (Direct)
-                {
-                    Assert.AreEqual(1, c.Reconnecting, "direct: the client lost the old host");
-                    Assert.AreEqual(1, c.Reconnected, "and is connected to the new one");
-                }
+                Assert.AreEqual(0, c.Reconnecting, "a host change is not a lost connection");
 
                 // the new host carries on: changes the state, gets messages, sends them
                 b.Session.UpdateState(Map("turn", 5));
@@ -453,14 +426,7 @@ namespace GameFuse.Tests
                 c.Session.Send("ping", 1);
                 await P2PTestRun.Until(() => b.Messages.Contains("ping|1|" + c.Session.Me.Id), "messages reach the new host");
                 await P2PTestRun.Until(() => !b.Session.IsReconnecting && !c.Session.IsReconnecting, "nobody is reconnecting");
-                if (Direct)
-                {
-                    Assert.AreEqual(1, b.Reconnecting);
-                    Assert.AreEqual(1, b.Reconnected);
-                    Assert.AreEqual(1, c.Reconnecting);
-                    Assert.AreEqual(1, c.Reconnected);
-                }
-                // the vanished host goes from the list (direct: removed by GameFuse; relay: when its seat is given up)
+                // the vanished host is no longer connected (and goes from the list when its seat is given up)
                 await P2PTestRun.Until(() => b.Session.Players.Count(p => p.Connected) == 2 && c.Session.Players.Count(p => p.Connected) == 2, "two connected players");
                 Assert.IsNull(b.ClosedReason);
                 Assert.IsNull(c.ClosedReason);
@@ -491,18 +457,15 @@ namespace GameFuse.Tests
                 var wrong = await P2PTestRun.Throws<GameFuseMultiplayerException>(() => servers.JoinQueue("1v1"));
                 Assert.AreEqual("wrong_setup", wrong.Code);
 
-                // too many players for a direct session: GameFuse says so
-                if (Direct)
-                {
-                    var tooMany = await P2PTestRun.Throws<ArgumentException>(async () => await (await Guest()).CreateRoom(maxPlayers: 17));
-                    StringAssert.Contains("2 to 16", tooMany.Message);
-                }
-                else
-                {
-                    var tooMany = await P2PTestRun.Throws<ArgumentException>(async () => await (await Guest()).JoinQueue("big", maxPlayers: 33));
-                    StringAssert.Contains("2 to 32", tooMany.Message);
-                }
+                StringAssert.Contains("room code on servers", wrong.Message);
+                StringAssert.DoesNotContain("relay", wrong.Message);
+
+                // a session has 2 to 32 players
+                StringAssert.Contains("2 to 32", Assert.Throws<ArgumentException>(() => { var ignored = unsigned.JoinQueue("big", maxPlayers: 33); }).Message);
+                StringAssert.Contains("2 to 32", Assert.Throws<ArgumentException>(() => { var ignored = unsigned.CreateRoom(maxPlayers: 33); }).Message);
                 Assert.Throws<ArgumentException>(() => { var ignored = unsigned.CreateRoom(maxPlayers: 1); });
+                var big = Record(await (await Guest()).CreateRoom(maxPlayers: 32));
+                Assert.IsTrue(big.Session.IsHost, "32 players is allowed");
             });
         }
 
@@ -549,59 +512,6 @@ namespace GameFuse.Tests
                 string reason = null;
                 a.OnClosed((why, detail) => reason = why);
                 Assert.AreEqual("left", reason);
-            });
-        }
-
-        [UnityTest]
-        public IEnumerator Direct_AQueueSessionNobodyJoinsClosesWithNoMatch()
-        {
-            if (!Direct) Assert.Ignore("With relay the multiplayer server closes the room, after 180 seconds; there is no option to shorten that.");
-            return P2PTestRun.Async(async () =>
-            {
-                var a = Record(await (await Guest(o => o.QueueWaitSeconds = 2)).JoinQueue("nobody-" + Guid.NewGuid().ToString("N").Substring(0, 8)));
-                await P2PTestRun.Until(() => a.ClosedReason != null, "the session closes", 10);
-                Assert.AreEqual("no_match", a.ClosedReason);
-                StringAssert.Contains("2 seconds", a.ClosedDetail);
-            });
-        }
-
-        [UnityTest]
-        public IEnumerator Direct_WithoutPeerConnectionsTheJoinSaysToAddThePackage()
-        {
-            if (!Direct) Assert.Ignore("Relay needs no peer connections.");
-            return P2PTestRun.Async(async () =>
-            {
-                var options = new GameFuseP2POptions
-                {
-                    GameId = P2PTestStack.DirectGameId, GameToken = P2PTestStack.DirectGameToken, ApiUrl = P2PTestStack.ApiUrl,
-                    Http = new GameFuseP2PUnityHttp(), Delay = GameFuseP2PUnityTime.Delay, // no PeerFactory: as when com.unity.webrtc is not installed
-                };
-                var p2p = new GameFuseP2PMultiplayer(options);
-                await p2p.SignInAsGuest();
-                var error = await P2PTestRun.Throws<GameFuseMultiplayerException>(() => p2p.CreateRoom());
-                Assert.AreEqual("no_direct", error.Code);
-                StringAssert.Contains("com.unity.webrtc", error.Message);
-                if (!GameFuseP2PMultiplayerUnity.CanConnectDirectly)
-                {
-                    // this project has no com.unity.webrtc: the client GameFuseP2PMultiplayerUnity sets up says the same
-                    var unity = await Guest();
-                    error = await P2PTestRun.Throws<GameFuseMultiplayerException>(() => unity.JoinQueue("1v1"));
-                    Assert.AreEqual("no_direct", error.Code);
-                    StringAssert.Contains("com.unity.webrtc", error.Message);
-                }
-            });
-        }
-
-        [UnityTest]
-        public IEnumerator Direct_ConnectsWithTheStunServersGameFuseGives()
-        {
-            if (!Direct) Assert.Ignore("Relay uses no STUN servers.");
-            return P2PTestRun.Async(async () =>
-            {
-                var a = Record(await (await Guest(o => o.IceServers = null)).CreateRoom());
-                var b = Record(await (await Guest(o => o.IceServers = null)).JoinRoom(a.Session.Code));
-                b.Session.Send("hi", 1);
-                await P2PTestRun.Until(() => a.Messages.Count == 1, "a message over a connection made with the STUN list");
             });
         }
 
@@ -664,188 +574,125 @@ namespace GameFuse.Tests
             });
         }
 
-        // No sync call from any of these sessions for this long.
-        private static async Task NoSyncCalls(int milliseconds, string what, params SessionRecorder[] who)
-        {
-            var before = who.Select(r => r.Session.SyncCalls).ToArray();
-            await P2PTestRun.Wait(milliseconds);
-            Assert.AreEqual(before, who.Select(r => r.Session.SyncCalls).ToArray(), what);
-        }
-
-        // The calls that were on their way have been answered: the count stays the same for a second.
-        private static async Task SyncCallsStop(params SessionRecorder[] who)
-        {
-            int same = 0;
-            var last = who.Select(r => r.Session.SyncCalls).ToArray();
-            float limit = UnityEngine.Time.realtimeSinceStartup + 15;
-            while (same < 10)
-            {
-                await P2PTestRun.Wait(100);
-                var now = who.Select(r => r.Session.SyncCalls).ToArray();
-                same = now.SequenceEqual(last) ? same + 1 : 0;
-                last = now;
-                if (UnityEngine.Time.realtimeSinceStartup > limit) Assert.Fail("The sync calls did not stop: " + string.Join(",", now));
-            }
-        }
-
         [UnityTest]
-        public IEnumerator Direct_ConnectedPlayersOfALockedFullSessionDoNotCallGameFuse()
+        public IEnumerator APrivateRoomByCode_TheCodeLetsFriendsIn()
         {
-            if (!Direct) Assert.Ignore("With relay there is no sync call at all.");
             return P2PTestRun.Async(async () =>
             {
-                var room = await Room(2, 3); // one seat free: the session still takes players
-                SessionRecorder a = room[0], b = room[1];
-                var c = Record(await (await Guest()).JoinRoom(a.Session.Code)); // full now, which locks it
+                var a = Record(await (await Guest()).CreateRoom(maxPlayers: 4, options: Map("skin", "red")));
+                Assert.AreEqual(6, a.Session.Code.Length);
+                Assert.AreEqual("relay", a.Session.Transport);
+                Assert.IsTrue(a.Session.IsHost, "the player who made the room is the host");
+                Assert.AreEqual(0, a.Session.Me.Seat);
+
+                var b = Record(await (await Guest()).JoinRoom(a.Session.Code, Map("skin", "blue")));
+                var c = Record(await (await Guest()).JoinRoom(a.Session.Code, Map("skin", "green")));
                 foreach (var r in new[] { a, b, c })
                 {
-                    await P2PTestRun.Until(() => r.Session.Players.Count == 3 && r.Session.Players.All(p => p.Connected), "three connected players");
+                    Assert.AreEqual(a.Session.Code, r.Session.Code);
+                    Assert.AreEqual("relay", r.Session.Transport);
+                    await P2PTestRun.Until(() => r.Session.Players.Count == 3 && r.Session.Players.All(p => p.Connected), "everyone sees three connected players");
+                    await P2PTestRun.Until(() => r.Session.Host != null && r.Session.Host.Id == a.Session.Me.Id, "everyone has the same host");
+                    await P2PTestRun.Until(() => r.Session.Players.All(p => p.Options.ContainsKey("skin")), "everyone sees what the others joined with");
+                    Assert.AreEqual(new[] { "red", "blue", "green" }, r.Session.Players.Select(p => (string)p.Options["skin"]).ToArray());
+                    Assert.AreEqual(new[] { 0, 1, 2 }, r.Session.Players.Select(p => p.Seat).ToArray());
                 }
-                await SyncCallsStop(a, b, c);
-                await NoSyncCalls(4000, "full (so locked) and everyone connected: nobody calls GameFuse", a, b, c);
-
-                // and the session works all the same
-                b.Session.Send("still", 1);
-                await P2PTestRun.Until(() => a.Messages.Contains("still|1|" + b.Session.Me.Id), "messages need no GameFuse");
-                a.Session.SetState(Map("n", 1));
-                await P2PTestRun.Until(() => Sorted(c.Session.State) == "{\"n\":1}", "nor does the state");
-                Assert.IsNull(a.ClosedReason);
-                Assert.IsNull(b.ClosedReason);
-            }, 120);
-        }
-
-        [UnityTest]
-        public IEnumerator Direct_WhileTheSessionTakesPlayersTheHostCallsGameFuse_AConnectedClientDoesNot_AndLockStopsTheHost()
-        {
-            if (!Direct) Assert.Ignore("With relay there is no sync call at all.");
-            return P2PTestRun.Async(async () =>
-            {
-                var room = await Room(2, 3); // one seat free
-                SessionRecorder a = room[0], b = room[1];
-                await SyncCallsStop(b);
-                int open = a.Session.SyncCalls;
-                await NoSyncCalls(3000, "a connected client makes no sync calls", b);
-                Assert.Greater(a.Session.SyncCalls, open + 2, "the host of a session that still takes players keeps calling");
-
-                await a.Session.Lock();
-                await SyncCallsStop(a, b);
-                await NoSyncCalls(4000, "locked and everyone connected: nobody calls GameFuse", a, b);
-            }, 120);
-        }
-
-        [UnityTest]
-        public IEnumerator Direct_TheHostCallsGameFuseAgainWhenAClientDrops_AndTheClientGetsBack()
-        {
-            if (!Direct) Assert.Ignore("With relay there is no sync call at all.");
-            return P2PTestRun.Async(async () =>
-            {
-                var room = await Room(3, 3);
-                SessionRecorder a = room[0], b = room[1], c = room[2];
-                await a.Session.Lock();
-                await SyncCallsStop(a, b, c);
-                await NoSyncCalls(1500, "quiet before the drop", a, b, c);
-                int hostCalls = a.Session.SyncCalls, otherCalls = b.Session.SyncCalls;
-
-                c.Session.DropConnections(); // no goodbye
-                await P2PTestRun.Until(() => c.Reconnected == 1, "the client is back", 30);
-                Assert.Greater(a.Session.SyncCalls, hostCalls, "the host called GameFuse again: that is how the client's new offer reached it");
-                await P2PTestRun.Until(() => a.Session.Players.Count == 3 && a.Session.Players.All(p => p.Connected), "the host sees everyone connected again");
-                c.Session.Send("back", 1);
-                await P2PTestRun.Until(() => a.Messages.Contains("back|1|" + c.Session.Me.Id), "messages flow again");
-
-                await SyncCallsStop(a, b, c);
-                await NoSyncCalls(3000, "and when everyone is back, the calls stop again", a, b, c);
-                Assert.AreEqual(otherCalls, b.Session.SyncCalls, "the client that stayed connected never called");
-                Assert.AreEqual(a.Session.Me.Id, c.Session.Host.Id, "the host did not change");
-            }, 120);
-        }
-
-        [UnityTest]
-        public IEnumerator Direct_APlayerWhoCannotConnectIsToldToTheHostOnce_AndAgainOnlyAfterTheyConnectedAndGotStuckAgain()
-        {
-            if (!Direct) Assert.Ignore("With relay there are no direct connections that can fail.");
-            return P2PTestRun.Async(async () =>
-            {
-                // b's connections are stuck: it is in the room and calls GameFuse, but no connection to the host opens
-                var stuck = new StuckPeerFactory(GameFuseP2PMultiplayerUnity.UnityOptions(new GameFuseP2POptions { GameId = P2PTestStack.DirectGameId }).PeerFactory);
-                var a = Record(await (await Guest()).CreateRoom(maxPlayers: 3));
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                var b = Record(await (await Guest(o => { o.PeerFactory = stuck; o.ConnectTries = 1000; o.ReconnectSeconds = 300; })).JoinRoom(a.Session.Code));
-                var c = Record(await (await Guest()).JoinRoom(a.Session.Code));
-                long bId = b.Session.Me.Id, cId = c.Session.Me.Id;
-                await P2PTestRun.Until(() => a.Session.Players.Count == 3 && a.Session.Players.Single(p => p.Id == cId).Connected, "the host sees c connected");
-                Assert.IsFalse(a.Session.Players.Single(p => p.Id == bId).Connected);
-                Assert.AreEqual(0, a.ConnectFailed.Count, "not before the 20 seconds are over");
-
-                await P2PTestRun.Until(() => a.ConnectFailed.Count > 0, "the host is told that b could not connect", 40);
-                Assert.GreaterOrEqual(clock.ElapsedMilliseconds, 20000, "after 20 seconds, not sooner");
-                Assert.AreEqual(bId, a.ConnectFailed[0].Id);
-                Assert.AreEqual(b.Session.Me.Name, a.ConnectFailed[0].Name);
-                Assert.AreEqual(1, a.ConnectFailed[0].Seat);
-                Assert.IsFalse(a.ConnectFailed[0].Connected);
-                Assert.AreEqual(System.Threading.Thread.CurrentThread.ManagedThreadId, a.ConnectFailedThreads[0], "the event runs on the main thread");
-
-                await P2PTestRun.Wait(4000); // b is still stuck, and the host still calls GameFuse
-                Assert.AreEqual(1, a.ConnectFailed.Count, "once for a player, not on every call");
-                Assert.IsFalse(a.Session.IsClosed);
-                Assert.IsNull(b.ClosedReason, "the player who cannot connect is still in the session");
-
-                // b connects after all: nothing more is told
-                stuck.Stuck = false;
-                stuck.Release();
-                await P2PTestRun.Until(() => a.Session.Players.All(p => p.Connected), "b connects", 30);
-                Assert.AreEqual(1, a.ConnectFailed.Count);
-
-                // b connected and then gets stuck again: the host is told once more, after another 20 seconds
-                stuck.Stuck = true;
-                clock.Restart();
-                b.Session.DropConnections();
-                await P2PTestRun.Until(() => a.ConnectFailed.Count > 1, "the host is told again", 40);
-                Assert.GreaterOrEqual(clock.ElapsedMilliseconds, 20000);
-                Assert.AreEqual(bId, a.ConnectFailed[1].Id);
-                await P2PTestRun.Wait(2000);
-                Assert.AreEqual(2, a.ConnectFailed.Count);
-
-                Assert.IsTrue(a.Session.IsHost, "the host did not change");
-                Assert.AreEqual(0, b.ConnectFailed.Count, "clients are never told");
-                Assert.AreEqual(0, c.ConnectFailed.Count);
-                Assert.IsTrue(a.ConnectFailed.All(p => p.Id == bId), "never for c, who connected in time, nor for the host itself");
-            }, 150);
-        }
-
-        [UnityTest]
-        public IEnumerator PlayersWhoConnectAreNeverToldAsConnectFailed()
-        {
-            return P2PTestRun.Async(async () =>
-            {
-                var room = await Room(2, 3); // one seat free, so a direct host keeps calling GameFuse
-                SessionRecorder a = room[0], b = room[1];
-                await P2PTestRun.Wait(23000); // longer than the 20 seconds
-                Assert.AreEqual(0, a.ConnectFailed.Count, "the host: everyone connected in time (and with relay the event never fires)");
-                Assert.AreEqual(0, b.ConnectFailed.Count, "a client is never told");
-                Assert.IsTrue(a.Session.Players.All(p => p.Connected));
+                Assert.IsFalse(b.Session.IsHost);
+                Assert.IsFalse(c.Session.IsHost);
+                // a private room is not in any queue
+                var other = Record(await (await Guest()).JoinQueue("private-" + Guid.NewGuid().ToString("N").Substring(0, 8), maxPlayers: 4));
+                Assert.AreNotEqual(a.Session.Code, other.Session.Code);
             });
         }
 
         [UnityTest]
-        public IEnumerator Direct_ARoundMadeLaterReachesAConnectedClientFromTheHost()
+        public IEnumerator AClientLeaves_ItIsClosedWithLeft_AndTheOthersPlayOn()
         {
-            if (!Direct) Assert.Ignore("With relay the room tells the round.");
             return P2PTestRun.Async(async () =>
             {
-                var a = Record(await (await Guest()).CreateRoom(maxPlayers: 3));
-                var b = Record(await (await Guest()).JoinRoom(a.Session.Code));
-                await P2PTestRun.Until(() => b.Session.Players.Count == 2 && b.Session.Players.All(p => p.Connected), "two connected players");
-                await P2PTestRun.Until(() => b.Session.Round != null && b.Session.Round.GameRoundIds.Count == 2, "the round of two");
-                await SyncCallsStop(b);
-                int calls = b.Session.SyncCalls;
+                var room = await Room(3, 3);
+                SessionRecorder a = room[0], b = room[1], c = room[2];
+                a.Session.SetState(Map("n", 1));
+                await P2PTestRun.Until(() => Sorted(c.Session.State) == "{\"n\":1}", "the state");
 
-                var c = Record(await (await Guest()).JoinRoom(a.Session.Code));
-                await P2PTestRun.Until(() => b.Session.Round.GameRoundIds.Count == 3, "the connected client has the late player's game round");
-                Assert.AreEqual(calls, b.Session.SyncCalls, "and it came from the host, not from a call to GameFuse");
-                Assert.IsTrue(b.Session.Round.GameRoundIds.ContainsKey(c.Session.Me.Id));
-                Assert.AreEqual(a.Session.Round.MultiplayerGameRoundId, b.Session.Round.MultiplayerGameRoundId);
-                Assert.GreaterOrEqual(b.Rounds.Count, 2, "the round event fired again");
+                b.Session.Leave();
+                await P2PTestRun.Until(() => b.ClosedReason != null, "the player who left is closed");
+                Assert.AreEqual("left", b.ClosedReason);
+                Assert.IsTrue(b.Session.IsClosed);
+                b.Session.Send("late", 1); // nothing is sent or thrown after leaving
+                await P2PTestRun.Until(() => a.Session.Players.Count == 2 && c.Session.Players.Count == 2, "the others see two players");
+                Assert.IsFalse(a.Session.Players.Any(p => p.Id == b.Session.Me.Id));
+                Assert.IsTrue(a.Session.IsHost, "the host did not change");
+                Assert.AreEqual(a.Session.Me.Id, c.Session.Host.Id);
+
+                a.Session.UpdateState(Map("n", 2));
+                await P2PTestRun.Until(() => Sorted(c.Session.State) == "{\"n\":2}", "the state still reaches the client who stayed");
+                c.Session.Send("still", 1);
+                await P2PTestRun.Until(() => a.Messages.Contains("still|1|" + c.Session.Me.Id), "messages still arrive");
+                await P2PTestRun.Wait(300);
+                Assert.IsFalse(a.Messages.Any(m => m.StartsWith("late|")));
+                Assert.IsNull(a.ClosedReason);
+                Assert.IsNull(c.ClosedReason);
+
+                // the last two leave too: each is closed with "left"
+                c.Session.Leave();
+                a.Session.Leave();
+                await P2PTestRun.Until(() => a.ClosedReason == "left" && c.ClosedReason == "left", "everyone who leaves is closed with left");
+            });
+        }
+
+        // What GameFuse answers about the game's setup decides the join. These need no network.
+        private static async Task<GameFuseP2PMultiplayer> GuestOf(FakeGameFuse gameFuse)
+        {
+            var p2p = new GameFuseP2PMultiplayer(new GameFuseP2POptions { GameId = "7", GameToken = "token", ApiUrl = "http://gamefuse.test", Http = gameFuse, DispatchImmediately = true });
+            await p2p.SignInAsGuest();
+            return p2p;
+        }
+
+        [UnityTest]
+        public IEnumerator AWayToConnectThisSdkDoesNotKnowFailsTheJoin()
+        {
+            return P2PTestRun.Async(async () =>
+            {
+                foreach (var answer in new[] { "\"direct\"", "\"mesh\"", "\"\"", "7" })
+                {
+                    var gameFuse = new FakeGameFuse("{\"enabled\":true,\"kind\":\"p2p\",\"transport\":" + answer + ",\"ice_servers\":[],\"max_players\":32}");
+                    var p2p = await GuestOf(gameFuse);
+                    var joins = new Func<Task>[] { () => p2p.JoinQueue("1v1"), () => p2p.CreateRoom(), () => p2p.JoinRoom("K7M2QX") };
+                    foreach (var join in joins)
+                    {
+                        var error = await P2PTestRun.Throws<GameFuseMultiplayerException>(join);
+                        StringAssert.Contains("Update the GameFuse SDK", error.Message, "transport " + answer);
+                        StringAssert.Contains(answer.Trim('"'), error.Message);
+                    }
+                    CollectionAssert.AreEquivalent(new[] { "POST /api/v3/users/guest", "GET /api/v3/p2p/config", "GET /api/v3/p2p/config", "GET /api/v3/p2p/config" }, gameFuse.Calls,
+                        "nothing was tried: GameFuse was asked for the settings and no more");
+                }
+            });
+        }
+
+        [UnityTest]
+        public IEnumerator NoWayToConnect_SaysMultiplayerIsOff_OrThatTheGameUsesRoomCode()
+        {
+            return P2PTestRun.Async(async () =>
+            {
+                var off = await GuestOf(new FakeGameFuse("{\"enabled\":false,\"kind\":null,\"transport\":null,\"ice_servers\":[],\"max_players\":32}"));
+                var error = await P2PTestRun.Throws<GameFuseMultiplayerException>(() => off.JoinQueue("1v1"));
+                Assert.AreEqual("not_enabled", error.Code);
+                StringAssert.Contains("not switched on", error.Message);
+
+                var servers = await GuestOf(new FakeGameFuse("{\"enabled\":true,\"kind\":\"servers\",\"transport\":null,\"ice_servers\":[],\"max_players\":32}"));
+                foreach (var join in new Func<Task>[] { () => servers.JoinQueue("1v1"), () => servers.CreateRoom(), () => servers.JoinRoom("K7M2QX") })
+                {
+                    error = await P2PTestRun.Throws<GameFuseMultiplayerException>(join);
+                    Assert.AreEqual("wrong_setup", error.Code);
+                    StringAssert.Contains("choose P2P Multiplayer on the game's Multiplayer tab", error.Message);
+                    StringAssert.DoesNotContain("relay", error.Message, "there is one P2P Multiplayer setup");
+                }
+
+                // no "transport" in the answer at all is the same as null
+                var bare = await GuestOf(new FakeGameFuse("{\"enabled\":true}"));
+                Assert.AreEqual("wrong_setup", (await P2PTestRun.Throws<GameFuseMultiplayerException>(() => bare.CreateRoom())).Code);
             });
         }
 
@@ -864,57 +711,6 @@ namespace GameFuse.Tests
                 Assert.IsTrue(b.States.Last().EndsWith("|null"), "it came as a whole state");
                 a.Session.UpdateState(Map("n", 3));
                 await P2PTestRun.Until(() => Sorted(b.Session.State) == "{\"m\":1,\"n\":3}", "and the changes after it apply again");
-            });
-        }
-
-        [UnityTest]
-        public IEnumerator Direct_EndThatGameFuseRefusesFails_AndTheSessionStaysOpen()
-        {
-            if (!Direct) Assert.Ignore("With relay the room ends the session; there is no call that can be refused.");
-            return P2PTestRun.Async(async () =>
-            {
-                var room = await Room(2, 2);
-                SessionRecorder a = room[0], b = room[1];
-                var big = new string('x', 40 * 1024);
-                var error = await P2PTestRun.Throws<GameFuseMultiplayerException>(() => a.Session.End(null, Map("one", big, "two", big))); // over GameFuse's 64 KB
-                Assert.AreEqual(422, error.Status);
-                StringAssert.Contains("64 KB", error.Message);
-                await P2PTestRun.Wait(800);
-                Assert.IsFalse(a.Session.IsClosed, "the host's session stays open");
-                Assert.IsNull(b.ClosedReason, "nobody was told it ended");
-                b.Session.Send("still", 1);
-                await P2PTestRun.Until(() => a.Messages.Contains("still|1|" + b.Session.Me.Id), "the session goes on");
-
-                await a.Session.End();
-                await P2PTestRun.Until(() => a.ClosedReason == "ended" && b.ClosedReason == "ended", "a second End that works ends it");
-            });
-        }
-
-        [UnityTest]
-        public IEnumerator Direct_AGameOverItsPlanGetsPlanLimit()
-        {
-            if (!Direct) Assert.Ignore("The test stack sets the allowance of the direct game only.");
-            return P2PTestRun.Async(async () =>
-            {
-                var p2p = await Guest();
-                var http = new GameFuseP2PUnityHttp();
-                var headers = new Dictionary<string, string> { { "authentication-token", p2p.Token } };
-                await http.Send("POST", P2PTestStack.ApiUrl + "/api/v3/p2p/test/allowance", "{\"allowed\":0}", headers);
-                try
-                {
-                    var error = await P2PTestRun.Throws<GameFuseMultiplayerException>(() => p2p.CreateRoom());
-                    Assert.AreEqual("plan_limit", error.Code);
-                    Assert.AreEqual(402, error.Status);
-                    StringAssert.Contains("plan", error.Message);
-                    error = await P2PTestRun.Throws<GameFuseMultiplayerException>(() => p2p.JoinQueue("1v1"));
-                    Assert.AreEqual("plan_limit", error.Code);
-                }
-                finally
-                {
-                    await http.Send("POST", P2PTestStack.ApiUrl + "/api/v3/p2p/test/allowance", "{\"allowed\":100000}", headers);
-                }
-                var session = Record(await p2p.CreateRoom());
-                Assert.IsFalse(session.Session.IsClosed, "with the allowance back, the same client gets in");
             });
         }
     }

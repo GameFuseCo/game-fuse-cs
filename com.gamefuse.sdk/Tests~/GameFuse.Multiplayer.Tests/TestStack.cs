@@ -19,6 +19,9 @@ namespace GameFuse.Tests
         public string HostUrl { get; private set; }
         public string GameId { get; private set; }
         public string GameToken { get; private set; }
+        /// <summary>The stack's game that is set to P2P Multiplayer.</summary>
+        public string P2PGameId { get; private set; }
+        public string P2PGameToken { get; private set; }
 
         private Process process;
 
@@ -60,6 +63,10 @@ namespace GameFuse.Tests
             HostUrl = (string)ready["hostUrl"];
             GameId = Convert.ToString(ready["gameId"]);
             GameToken = (string)ready["gameToken"];
+            // "relayGameId" in the stack's answer, or "p2pGameId" when it has no such key.
+            string key = ready.ContainsKey("relayGameId") ? "relay" : "p2p";
+            P2PGameId = Convert.ToString(ready[key + "GameId"]);
+            P2PGameToken = (string)ready[key + "GameToken"];
             // Keep reading stdout so the stack never blocks on a full pipe.
             _ = Task.Run(async () => { try { while (await process.StandardOutput.ReadLineAsync() != null) { } } catch (Exception) { } });
         }

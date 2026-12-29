@@ -1,9 +1,7 @@
 {
     "name": "GameFuse.Runtime",
     "rootNamespace": "GameFuse",
-    "references": [
-        "Unity.WebRTC"
-    ],
+    "references": [],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
@@ -13,12 +11,6 @@
     ],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [
-        {
-            "name": "com.unity.webrtc",
-            "expression": "3.0.0",
-            "define": "GAMEFUSE_UNITY_WEBRTC"
-        }
-    ],
+    "versionDefines": [],
     "noEngineReferences": false
 }

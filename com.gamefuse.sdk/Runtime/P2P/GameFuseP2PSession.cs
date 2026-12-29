@@ -13,7 +13,7 @@ namespace GameFuse
         public long Id { get; private set; }
         public string Name { get; private set; }
         public int Seat { get; private set; }
-        /// <summary>True for the host, and for a player whose connection to the host is open.</summary>
+        /// <summary>True while the player's game is connected to the session.</summary>
         public bool Connected { get; private set; }
         /// <summary>What the player passed as options when joining (never null).</summary>
         public IDictionary<string, object> Options { get; private set; }
@@ -25,24 +25,6 @@ namespace GameFuse
             Seat = seat;
             Connected = connected;
             Options = options ?? new Dictionary<string, object>();
-        }
-
-        internal static GameFuseP2PPlayer From(object value, bool? connected = null)
-        {
-            var map = value as IDictionary<string, object>;
-            if (map == null) return null;
-            object isConnected = GameFuseMultiplayerBridgeEvents.Get(map, "connected");
-            return new GameFuseP2PPlayer(
-                GameFuseRoomPlayer.ToLong(GameFuseMultiplayerBridgeEvents.Get(map, "id")),
-                GameFuseMultiplayerBridgeEvents.Get(map, "name") as string,
-                (int)GameFuseRoomPlayer.ToLong(GameFuseMultiplayerBridgeEvents.Get(map, "seat")),
-                connected ?? (!(isConnected is bool) || (bool)isConnected),
-                GameFuseMultiplayerBridgeEvents.Get(map, "options") as IDictionary<string, object>);
-        }
-
-        internal Dictionary<string, object> ToFrame()
-        {
-            return new Dictionary<string, object> { { "id", Id }, { "name", Name }, { "seat", Seat }, { "connected", Connected }, { "options", Options } };
         }
 
         internal bool Same(GameFuseP2PPlayer other)
@@ -70,7 +52,7 @@ namespace GameFuse
             GameRoundIds = new Dictionary<long, long>(gameRoundIds ?? new Dictionary<long, long>());
         }
 
-        // Both spellings: Rails sends multiplayer_game_round_id / game_round_ids, the relay room multiplayerGameRoundId / gameRoundIds.
+        // The room sends multiplayerGameRoundId / gameRoundIds; the other spelling is read too.
         internal static GameFuseP2PRound From(object value)
         {
             var map = value as IDictionary<string, object>;
@@ -125,15 +107,12 @@ namespace GameFuse
         }
     }
 
-    /// <summary>How a session reaches the other players. Two of them: GameFuseP2PDirectLink
-    /// (WebRTC data channels) and GameFuseP2PRelayLink (through the GameFuse multiplayer server).
-    /// A frame is a JSON array (P2P-CONTRACT.md section 3) as a List&lt;object&gt;.
+    /// <summary>How a session reaches the other players: GameFuseP2PRelayLink (through the
+    /// GameFuse multiplayer server). A frame is a JSON array (P2P-CONTRACT.md section 3) as a List&lt;object&gt;.
     /// Every call is made with the session's Gate held.</summary>
     internal interface IGameFuseP2PLink
     {
         string Transport { get; }
-        /// <summary>True when the host tells the clients the player list with "p" frames (direct).</summary>
-        bool HostSendsPlayers { get; }
         /// <summary>From a client. Dropped when there is no open connection to the host.</summary>
         void SendToHost(List<object> frame);
         /// <summary>From the host, to one connected client.</summary>
@@ -143,11 +122,11 @@ namespace GameFuse
         Task Lock();
         Task Kick(long playerId, string reason);
         Task End(IList<GameFuseP2PResult> results, IDictionary<string, object> metadata);
-        /// <summary>The session closed: stop everything. tellGameFuse: also give the seat up.</summary>
-        void Shutdown(bool tellGameFuse);
+        /// <summary>The session closed: leave the room.</summary>
+        void Shutdown();
         /// <summary>For tests: stop without a word, as a game that was killed would.</summary>
         void Vanish();
-        /// <summary>For tests: the connection drops (to the host, or to the multiplayer server) with no goodbye.</summary>
+        /// <summary>For tests: the connection drops (to the multiplayer server) with no goodbye.</summary>
         void DropConnections();
     }
 
@@ -155,9 +134,8 @@ namespace GameFuse
     /// from GameFuseP2PMultiplayer.JoinQueue, CreateRoom or JoinRoom.
     ///
     /// One player's game is the host; the others are clients. The host holds the shared State
-    /// and is the only one who changes it. The calls and events are the same whether the
-    /// players are connected directly (Transport "direct") or through the GameFuse multiplayer
-    /// server (Transport "relay").
+    /// and is the only one who changes it. Every message passes through a GameFuse multiplayer
+    /// server that only forwards it (Transport is "relay").
     ///
     /// Events (each On… method returns an Action that removes the listener):
     ///   OnPlayers(players)             the player list changed
@@ -165,9 +143,8 @@ namespace GameFuse
     ///   OnMessage(type, data, from)    a message from a player
     ///   OnState(state, patch)          the shared state changed; patch is null for a whole new state
     ///   OnRound(round)                 GameFuse made the game round, or added a player to it
-    ///   OnReconnecting()               lost the host; getting back, or changing host
+    ///   OnReconnecting()               lost the connection; getting back
     ///   OnReconnected()
-    ///   OnConnectFailed(player)        host only: a player was matched but could not connect to you
     ///   OnClosed(reason, detail)       reason: "ended" | "kicked" | "left" | "lost" | "no_match"
     ///
     /// Messages, and the latest host, players, state, round and close, that arrive before a
@@ -204,7 +181,7 @@ namespace GameFuse
         private bool started;        // has been connected at least once
         private readonly List<List<object>> waitingFrames = new List<List<object>>(); // what a client sent before it was first connected
         private volatile bool closed;
-        private readonly HashSet<long> sentState = new HashSet<long>(); // relay host: the clients that have the whole state
+        private readonly HashSet<long> sentState = new HashSet<long>(); // the host: the clients that have the whole state
 
         private readonly List<Action<IReadOnlyList<GameFuseP2PPlayer>>> playersListeners = new List<Action<IReadOnlyList<GameFuseP2PPlayer>>>();
         private readonly List<Action<GameFuseP2PPlayer, bool>> hostListeners = new List<Action<GameFuseP2PPlayer, bool>>();
@@ -213,7 +190,6 @@ namespace GameFuse
         private readonly List<Action<GameFuseP2PRound>> roundListeners = new List<Action<GameFuseP2PRound>>();
         private readonly List<Action> reconnectingListeners = new List<Action>();
         private readonly List<Action> reconnectedListeners = new List<Action>();
-        private readonly List<Action<GameFuseP2PPlayer>> connectFailedListeners = new List<Action<GameFuseP2PPlayer>>();
         private readonly List<Action<string, string>> closedListeners = new List<Action<string, string>>();
         // What nobody heard yet, kept for the first listener.
         private readonly object listenerLock = new object();
@@ -238,7 +214,7 @@ namespace GameFuse
         #region public state
         /// <summary>The 6-character code. Share it so friends can JoinRoom(code).</summary>
         public string Code { get; private set; }
-        /// <summary>"direct" (players connected to each other) or "relay" (through the GameFuse multiplayer server).</summary>
+        /// <summary>How the players are connected. Always "relay": through a GameFuse multiplayer server that only forwards the messages.</summary>
         public string Transport { get; private set; }
         /// <summary>You: Id, Name, Seat.</summary>
         public GameFuseP2PPlayer Me { get { return me; } }
@@ -263,8 +239,6 @@ namespace GameFuse
         internal bool SawOthers { get; private set; }
         internal Task Ready { get { return ready.Task; } }
         internal long HostId { get { return hostId; } }
-        /// <summary>For tests: how many sync calls to GameFuse this session has made (transport "direct").</summary>
-        internal int SyncCalls { get { var direct = link as GameFuseP2PDirectLink; return direct != null ? direct.SyncCalls : 0; } }
 
         #region listeners
         public Action OnPlayers(Action<IReadOnlyList<GameFuseP2PPlayer>> listener)
@@ -338,16 +312,6 @@ namespace GameFuse
             return Add(reconnectedListeners, listener);
         }
 
-        /// <summary>(player): on the host only, with Transport "direct". The player was matched and
-        /// has been in the session for 20 seconds, but their connection to you never opened (a strict
-        /// network or a VPN can block direct connections). Fired once for that player; again only if
-        /// they connect later and then cannot once more. The player is still in Players, with
-        /// Connected false: you can wait, or Kick them and play on without them.</summary>
-        public Action OnConnectFailed(Action<GameFuseP2PPlayer> listener)
-        {
-            return Add(connectFailedListeners, listener);
-        }
-
         /// <summary>(reason, detail). reason is "ended" (the host ended the session), "kicked",
         /// "left" (you left), "lost" (the connection could not be kept or got back) or "no_match"
         /// (nobody else joined the queue in time). detail says more, or is null.</summary>
@@ -381,8 +345,8 @@ namespace GameFuse
 
         #region sending
         /// <summary>Sends a message to the host's game. On the host it is delivered to the host itself.
-        /// Sent before the first connection to the host is open, it is kept and sent when it opens.
-        /// While the connection to the host is down (between OnReconnecting and OnReconnected) it is not sent.
+        /// Sent before the host is known, it is kept and sent when it is.
+        /// While the connection is down (between OnReconnecting and OnReconnected) it is not sent.
         /// data: anything that can be written as JSON, at most 48 KB.</summary>
         public void Send(string type, object data = null)
         {
@@ -599,7 +563,7 @@ namespace GameFuse
             }
         }
 
-        /// <summary>The player list as the link knows it (the host's own list, or the relay room's).</summary>
+        /// <summary>The player list of the room.</summary>
         internal void LinkPlayers(List<GameFuseP2PPlayer> list)
         {
             lock (Gate)
@@ -608,20 +572,7 @@ namespace GameFuse
                 if (list.Count > 1) SawOthers = true;
                 if (SamePlayers(list)) return;
                 SetPlayersLocked(list);
-                if (isHost && link.HostSendsPlayers) link.SendToClients(PlayersFrame(), 0);
                 if (isHost) SendStateToNewClients();
-            }
-        }
-
-        /// <summary>Direct, on the host: a client's channel opened. It gets the player list and the whole state.</summary>
-        internal void LinkClientOpen(long playerId)
-        {
-            lock (Gate)
-            {
-                if (closed || !isHost) return;
-                link.SendToClient(playerId, PlayersFrame());
-                link.SendToClient(playerId, new List<object> { "s", version, state });
-                if (round != null) link.SendToClient(playerId, RoundFrame());
             }
         }
 
@@ -662,8 +613,6 @@ namespace GameFuse
             {
                 if (closed || value.Same(round)) return;
                 round = value;
-                // Direct: connected clients do not ask GameFuse any more, so the host tells them.
-                if (isHost && link.HostSendsPlayers) link.SendToClients(RoundFrame(), 0);
                 owner.Post(() =>
                 {
                     var listeners = Snapshot(roundListeners);
@@ -673,7 +622,7 @@ namespace GameFuse
             }
         }
 
-        /// <summary>Lost the host (or, on relay, the multiplayer server).</summary>
+        /// <summary>Lost the connection to the multiplayer server.</summary>
         internal void LinkDown()
         {
             lock (Gate)
@@ -683,17 +632,6 @@ namespace GameFuse
                 if (reconnecting) return;
                 reconnecting = true;
                 owner.Post(() => { foreach (var l in Snapshot(reconnectingListeners)) Call(l); });
-            }
-        }
-
-        /// <summary>Direct, on the host: a player has been in the room for 20 seconds and could not connect.</summary>
-        internal void LinkConnectFailed(long playerId)
-        {
-            lock (Gate)
-            {
-                if (closed || !isHost || playerId == me.Id) return;
-                var player = PlayerLocked(playerId);
-                owner.Post(() => { foreach (var l in Snapshot(connectFailedListeners)) Call(() => l(player)); });
             }
         }
 
@@ -722,24 +660,11 @@ namespace GameFuse
                     case "m":
                         if (f.Count >= 3) PostMessage(Text(f[2]), f.Count > 3 ? f[3] : null, GameFuseRoomPlayer.ToLong(f[1]));
                         return;
-                    case "p":
-                    {
-                        if (!link.HostSendsPlayers || f.Count < 2) return;
-                        var list = new List<GameFuseP2PPlayer>();
-                        var items = f[1] as IList<object>;
-                        if (items != null) foreach (var item in items) { var p = GameFuseP2PPlayer.From(item); if (p != null) list.Add(p); }
-                        if (list.Count > 1) SawOthers = true;
-                        if (!SamePlayers(list)) SetPlayersLocked(list);
-                        return;
-                    }
                     case "s":
                         if (f.Count < 3) return;
                         version = GameFuseRoomPlayer.ToLong(f[1]);
                         state = f[2] as Dictionary<string, object> ?? new Dictionary<string, object>();
                         PostState(null);
-                        return;
-                    case "round":
-                        if (f.Count >= 2) LinkRound(GameFuseP2PRound.From(f[1]));
                         return;
                     case "d":
                     {
@@ -835,24 +760,9 @@ namespace GameFuse
             });
         }
 
-        private List<object> RoundFrame()
-        {
-            var ids = new Dictionary<string, object>();
-            foreach (var pair in round.GameRoundIds) ids[pair.Key.ToString(CultureInfo.InvariantCulture)] = pair.Value;
-            return new List<object> { "round", new Dictionary<string, object> { { "multiplayer_game_round_id", round.MultiplayerGameRoundId }, { "game_round_ids", ids } } };
-        }
-
-        private List<object> PlayersFrame()
-        {
-            var list = new List<object>();
-            foreach (var p in players) list.Add(p.ToFrame());
-            return new List<object> { "p", list };
-        }
-
-        // Relay, on the host: a player who is new, or back, gets the whole state.
+        // On the host: a player who is new, or back, gets the whole state.
         private void SendStateToNewClients()
         {
-            if (link.HostSendsPlayers) return; // direct: LinkClientOpen does it
             var connected = new HashSet<long>();
             foreach (var p in players)
             {
@@ -918,7 +828,7 @@ namespace GameFuse
                 reconnecting = false;
                 connected = false;
                 waitingFrames.Clear();
-                if (link != null) link.Shutdown(reason == "left" || reason == "lost" || reason == "no_match");
+                if (link != null) link.Shutdown();
                 owner.Post(() =>
                 {
                     var listeners = Snapshot(closedListeners);

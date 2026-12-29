@@ -4,8 +4,8 @@ using System.Threading.Tasks;
 
 namespace GameFuse
 {
-    /// <summary>Transport "relay": the session's frames go through the GameFuse multiplayer
-    /// server, in a room of the existing multiplayer client (GameFuseRoom). The room code there
+    /// <summary>How a session reaches the other players: its frames go through the GameFuse
+    /// multiplayer server, in a room of the multiplayer client (GameFuseRoom). The room code there
     /// is GameFuse's built-in relay: it passes frames on, says who the host is and saves the
     /// results (P2P-CONTRACT.md section 4).</summary>
     internal sealed class GameFuseP2PRelayLink : IGameFuseP2PLink
@@ -25,7 +25,6 @@ namespace GameFuse
         }
 
         public string Transport { get { return "relay"; } }
-        public bool HostSendsPlayers { get { return false; } }
 
         public void Start()
         {
@@ -112,7 +111,7 @@ namespace GameFuse
             return Task.CompletedTask;
         }
 
-        public void Shutdown(bool tellGameFuse)
+        public void Shutdown()
         {
             if (!room.IsClosed) room.Leave();
         }

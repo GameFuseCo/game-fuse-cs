@@ -80,7 +80,7 @@ namespace GameFuse
             if (!_instance.p2pClients.Contains(client)) _instance.p2pClients.Add(client);
         }
 
-        // The game is closing: every P2P session leaves and closes its connections.
+        // The game is closing: every P2P session leaves.
         private void OnApplicationQuit()
         {
             foreach (var client in new List<GameFuseP2PMultiplayer>(p2pClients))
@@ -93,12 +93,6 @@ namespace GameFuse
         public static void Unregister(GameFuseP2PMultiplayer client)
         {
             if (_instance != null) _instance.p2pClients.Remove(client);
-        }
-
-        /// <summary>WebGL: answers and events of the browser's peer connections, from GameFuseP2PWebGL.jslib (Unity's SendMessage calls this).</summary>
-        public void OnP2PPeerEvent(string json)
-        {
-            GameFuseP2PBrowserPeers.Receive(json);
         }
         #endregion
 
